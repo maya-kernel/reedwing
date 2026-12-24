@@ -1,0 +1,35 @@
+server:
+  port: 2333
+  address: 0.0.0.0
+
+lavalink:
+  plugins:
+    - dependency: "dev.lavalink.youtube:youtube-plugin:1.18.2"
+      snapshot: false
+  server:
+    password: reedwing-internal
+    sources:
+      # Replaced by the plugin below.
+      youtube: false
+      bandcamp: false
+      soundcloud: false
+      twitch: false
+      vimeo: false
+      http: false
+      local: false
+
+plugins:
+  youtube:
+    enabled: true
+    allowSearch: true
+    clients:
+      - MUSIC
+      - MWEB
+      - TV
+    remoteCipher:
+      url: http://cipher:8001
+      password: reedwing-internal
+
+logging:
+  level:
+    root: INFO
