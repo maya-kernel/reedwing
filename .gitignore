@@ -1,0 +1,9 @@
+# Built program
+/bin/
+
+# Private settings and keys
+.env
+*.local.yml
+
+# Downloaded and cached audio
+/data/
