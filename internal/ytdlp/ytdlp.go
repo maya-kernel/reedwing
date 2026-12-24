@@ -16,6 +16,9 @@ import (
 )
 
 const (
+	// WebM first, then a plain MP4 with a small picture. YouTube's other MP4 audio is
+	// cut into fragments, which some players, Windows' own among them, can't play.
+	audioFormats    = "bestaudio[ext=webm]/best[ext=mp4]/bestaudio/best"
 	unknownSize     = -1
 	searchCount     = 5
 	exitGracePeriod = 5 * time.Second
@@ -75,7 +78,7 @@ func (program *Program) Search(ctx context.Context, text string) ([]song.Candida
 // YouTube asks it to, so the first bytes can take several seconds. The size is
 // not known in advance.
 func (program *Program) OpenAudio(ctx context.Context, videoID string) (io.ReadCloser, int64, error) {
-	command := program.command(ctx, "--format", "bestaudio/best", "--output", "-", "--",
+	command := program.command(ctx, "--format", audioFormats, "--output", "-", "--",
 		"https://www.youtube.com/watch?v="+videoID)
 	problems := &bytes.Buffer{}
 	command.Stderr = problems
