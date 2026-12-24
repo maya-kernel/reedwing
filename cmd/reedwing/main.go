@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -29,6 +30,11 @@ const (
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 5 * time.Second
 	bytesPerMegabyte  = 1 << 20
+
+	// The first video ever put on YouTube, 19 seconds long.
+	checkVideoID  = "jNQXAC9IVRw"
+	checkMinBytes = 50_000
+	checkTimeout  = time.Minute
 )
 
 type settings struct {
@@ -52,22 +58,55 @@ func run(arguments []string) error {
 	if err != nil {
 		return err
 	}
+
+	switch strings.Join(arguments, " ") {
+	case "":
+		return serve(settings)
+	case "key":
+		return printKey(settings)
+	case "check":
+		return checkPlayback(settings)
+	default:
+		return errors.New(`unknown command; use "key" to print your key or "check" to play a test song`)
+	}
+}
+
+func printKey(settings settings) error {
 	key, err := loadKey(settings.dataFolder)
 	if err != nil {
 		return err
 	}
-
-	if len(arguments) == 1 && arguments[0] == "key" {
-		fmt.Println(key)
-		return nil
-	}
-	if len(arguments) > 0 {
-		return errors.New(`the only command is "key", which prints the key for your player`)
-	}
-	return serve(settings, key)
+	fmt.Println(key)
+	return nil
 }
 
-func serve(settings settings, key string) error {
+// checkPlayback fetches a short video with yt-dlp, to tell a working version from
+// a broken one.
+func checkPlayback(settings settings) error {
+	ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
+	defer cancel()
+	sound, _, err := ytdlp.New(settings.ytdlpPath).OpenAudio(ctx, checkVideoID)
+	if err != nil {
+		return err
+	}
+	defer sound.Close()
+
+	size, err := io.Copy(io.Discard, sound)
+	if err != nil {
+		return err
+	}
+	if size < checkMinBytes {
+		return fmt.Errorf("the test song had only %d bytes", size)
+	}
+	fmt.Println("The test song plays.")
+	return nil
+}
+
+func serve(settings settings) error {
+	key, err := loadKey(settings.dataFolder)
+	if err != nil {
+		return err
+	}
 	catalogues := lavalink.New(settings.lavalinkURL, settings.lavalinkPassword)
 	program := ytdlp.New(settings.ytdlpPath)
 	library, err := audio.Open(audio.Options{
