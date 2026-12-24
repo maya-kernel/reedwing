@@ -73,7 +73,8 @@ Gets a song ready, usually the next one in the queue. Answers `202` at once.
 
 ## `GET /v1/stream/{id}`
 
-Sends the audio, as `audio/mp4` or `audio/webm`. `Range` requests work at any point,
+Sends the audio, as `audio/mp4` or `audio/webm`. An MP4 is whole, not fragmented, wherever
+the source offers one, because some players can't play fragments. `Range` requests work at any point,
 also while the song is still loading. The `ETag` changes when the same song comes from
 another file, so send it back as `If-Range` to avoid joining two files.
 
