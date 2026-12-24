@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -14,6 +15,11 @@ const (
 	maxCandidates = 5
 	// Room kept for ordinary YouTube, which has songs YouTube Music lacks.
 	maxFromMusic = 3
+
+	// A search normally takes under a second. After a quiet spell the first one can
+	// hang on a connection that has gone dead, while a second one goes through.
+	secondTryAfter = 1500 * time.Millisecond
+	maxTries       = 2
 )
 
 // Catalogues searches YouTube Music and YouTube.
@@ -45,10 +51,10 @@ func (finder *Finder) Find(ctx context.Context, query song.Query) ([]song.Candid
 
 	var searches sync.WaitGroup
 	searches.Go(func() {
-		music, musicErr = finder.catalogues.Search(ctx, lavalink.YouTubeMusic, text)
+		music, musicErr = finder.search(ctx, lavalink.YouTubeMusic, text)
 	})
 	searches.Go(func() {
-		videos, videosErr = finder.catalogues.Search(ctx, lavalink.YouTube, text)
+		videos, videosErr = finder.search(ctx, lavalink.YouTube, text)
 	})
 	searches.Wait()
 
@@ -61,6 +67,46 @@ func (finder *Finder) Find(ctx context.Context, query song.Query) ([]song.Candid
 		return nil, errors.Join(musicErr, videosErr, backupErr)
 	}
 	return merge(nil, found), nil
+}
+
+// search asks a catalogue again when it fails or takes too long, and returns the
+// first answer that arrives.
+func (finder *Finder) search(ctx context.Context, catalogue lavalink.Catalogue, text string) ([]song.Candidate, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	type reply struct {
+		found []song.Candidate
+		err   error
+	}
+	replies := make(chan reply, maxTries)
+	try := func() {
+		found, err := finder.catalogues.Search(ctx, catalogue, text)
+		replies <- reply{found, err}
+	}
+
+	go try()
+	tries := 1
+	var failures []error
+	slow := time.After(secondTryAfter)
+	for {
+		select {
+		case answer := <-replies:
+			if answer.err == nil {
+				return answer.found, nil
+			}
+			failures = append(failures, answer.err)
+			if len(failures) == maxTries {
+				return nil, errors.Join(failures...)
+			}
+		case <-slow:
+		}
+
+		if tries < maxTries {
+			tries++
+			go try()
+		}
+	}
 }
 
 func merge(music, videos []song.Candidate) []song.Candidate {

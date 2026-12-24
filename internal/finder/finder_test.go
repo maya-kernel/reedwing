@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"sync"
 	"testing"
+	"testing/synctest"
 
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -88,6 +90,42 @@ func TestFind(t *testing.T) {
 			if !slices.Equal(ids, test.want) {
 				t.Fatalf("got %v, want %v", ids, test.want)
 			}
+		})
+	}
+}
+
+// stuckOnce hangs or fails on the first search of each catalogue, then answers.
+type stuckOnce struct {
+	hang  bool
+	mutex sync.Mutex
+	asked map[lavalink.Catalogue]bool
+}
+
+func (stuck *stuckOnce) Search(ctx context.Context, catalogue lavalink.Catalogue, _ string) ([]song.Candidate, error) {
+	stuck.mutex.Lock()
+	isFirst := !stuck.asked[catalogue]
+	stuck.asked[catalogue] = true
+	stuck.mutex.Unlock()
+
+	if !isFirst {
+		return candidates([]string{string(catalogue)}), nil
+	}
+	if stuck.hang {
+		<-ctx.Done()
+	}
+	return nil, errors.New("dead connection")
+}
+
+func TestFindTriesAgain(t *testing.T) {
+	for name, hang := range map[string]bool{"after a failure": false, "after a silence": true} {
+		t.Run(name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				catalogues := &stuckOnce{hang: hang, asked: map[lavalink.Catalogue]bool{}}
+				found, err := New(catalogues, fakeBackup{}).Find(t.Context(), song.Query{Title: "Song"})
+				if err != nil || len(found) != 2 {
+					t.Fatalf("got %v, %v", found, err)
+				}
+			})
 		})
 	}
 }
