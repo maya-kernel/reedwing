@@ -194,8 +194,8 @@ Popular shows, as `{"podcasts": []}`. Takes `country`.
 
 ## `GET /v1/podcasts/{id}`
 
-A show with a `description` and its `episodes`, the newest first. An episode's `id` works
-wherever a song's does.
+A show with a `description` and its `episodes`, the newest first: about the last 100. An
+episode's `id` works wherever a song's does.
 
 ## `GET /v1/stations`
 

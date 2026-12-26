@@ -25,7 +25,8 @@ var savedAnswers = map[string]string{
 	`"browseId":"MPREb_X7QffEAYTTO"`:         "album",
 	`"browseId":"VLOLAK5uy_nBZwH-`:           "album_playlist",
 	`"browseId":"VLPLFgquLnL59alCl_2TQvOiD5`: "playlist",
-	`"continuation"`:                         "playlist_more",
+	`"continuation":"4qmFsgJmEiZN`:           "podcast_more",
+	`"continuation":"4qmFsgKH`:               "playlist_more",
 	`"playlistId"`:                           "queue",
 	`"browseId":"MPLY`:                       "lyrics",
 	chartsPage + `"`:                         "charts",
@@ -221,6 +222,9 @@ func TestPodcasts(t *testing.T) {
 	episode := page.Episodes[0]
 	if episode.DurationMs != 19*60*1000 || episode.PublishedOn == "" || episode.Podcast != page.Title {
 		t.Errorf("got %+v", episode)
+	}
+	if last := page.Episodes[len(page.Episodes)-1]; last.Title != "An older episode" || last.Podcast != page.Title {
+		t.Errorf("the show ends with %+v", last)
 	}
 
 	shows, err := client.PopularPodcasts(t.Context(), "IN")

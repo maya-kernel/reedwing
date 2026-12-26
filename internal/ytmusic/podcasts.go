@@ -13,6 +13,9 @@ const (
 
 	// Descriptions of episodes can be very long, and a list only shows their start.
 	maxEpisodeText = 400
+
+	// Episodes come about 20 at a time. The newest ones are what people look for.
+	maxEpisodePages = 5
 )
 
 // Podcast reads a show with its newest episodes.
@@ -29,13 +32,33 @@ func (client *Client) Podcast(ctx context.Context, id, country string) (music.Po
 	header.browseID = id
 	show, _ := header.asPodcast()
 	page := music.PodcastPage{Podcast: show, Description: header.description, Episodes: []music.Episode{}}
-	for _, entry := range answer.all("musicMultiRowListItemRenderer") {
-		if episode, isEpisode := readEpisode(entry); isEpisode {
-			episode.Podcast, episode.PodcastID = show.Title, show.ID
-			page.Episodes = append(page.Episodes, episode)
+	list := answer.first("musicShelfRenderer")
+	page.Episodes = append(page.Episodes, episodesOf(show, list)...)
+	for range maxEpisodePages - 1 {
+		next := list.at("continuations", 0, "nextContinuationData", "continuation").string()
+		if next == "" {
+			break
 		}
+		more, err := client.ask(ctx, "browse", place{country: country}, map[string]any{"continuation": next})
+		if err != nil {
+			// The newest episodes are there, and those are worth showing.
+			break
+		}
+		list = more.at("continuationContents", "musicShelfContinuation")
+		page.Episodes = append(page.Episodes, episodesOf(show, list)...)
 	}
 	return page, nil
+}
+
+func episodesOf(show music.Podcast, list node) []music.Episode {
+	episodes := []music.Episode{}
+	for _, entry := range list.all("musicMultiRowListItemRenderer") {
+		if episode, isEpisode := readEpisode(entry); isEpisode {
+			episode.Podcast, episode.PodcastID = show.Title, show.ID
+			episodes = append(episodes, episode)
+		}
+	}
+	return episodes
 }
 
 // PopularPodcasts reads the shows YouTube Music puts first in a country.
