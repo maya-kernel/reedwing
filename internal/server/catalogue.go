@@ -50,6 +50,7 @@ func (server *server) requireAbility(needed ability.Ability, next linkHandler) l
 			reply.Error(writer, http.StatusForbidden, "switched_off", "This is switched off for your key.")
 			return
 		}
+		server.markUsed(link)
 		next(writer, request, link)
 	}
 }

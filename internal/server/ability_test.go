@@ -69,6 +69,16 @@ func TestSwitchedOffAbilitiesAreGone(t *testing.T) {
 	}
 }
 
+func TestAnyCallCountsAsUsingTheKey(t *testing.T) {
+	fixture := newFixture(t, fakeSource{}, 5)
+	if answer := send(fixture.handler, http.MethodGet, "/v1/skips/not-a-song", "", bearer(key)); answer.Code != http.StatusNotFound {
+		t.Fatalf("answered %d", answer.Code)
+	}
+	if link, err := fixture.store.Find(key); err != nil || link.LastUsed == "" {
+		t.Errorf("last used %q, error %v", link.LastUsed, err)
+	}
+}
+
 func TestBadQuestionsAreExplained(t *testing.T) {
 	fixture := newFixture(t, fakeSource{}, 5)
 	for address, want := range map[string]int{
