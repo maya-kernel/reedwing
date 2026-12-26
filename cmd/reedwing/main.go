@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	version           = "0.5.0"
+	version           = "0.5.1"
 	readHeaderTimeout = 10 * time.Second
 	shutdownTimeout   = 5 * time.Second
 )
