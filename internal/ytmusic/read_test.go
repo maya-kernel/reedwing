@@ -178,6 +178,18 @@ func TestRadioLeavesOutTheSongItself(t *testing.T) {
 	}
 }
 
+func TestASongIsFoundByItsVideo(t *testing.T) {
+	client := openSaved(t, asSaved)
+	found, err := client.Song(t.Context(), "-BJt4fCAtZE")
+	if err != nil || found.ID != "yt--BJt4fCAtZE" || found.Title == "" || found.DurationMs == 0 {
+		t.Errorf("got %+v, %v", found, err)
+	}
+	// The queue starts with another song than the one asked for.
+	if _, err := client.Song(t.Context(), "abcdefghijk"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("got %v", err)
+	}
+}
+
 func TestLyrics(t *testing.T) {
 	text, source, err := openSaved(t, asSaved).Lyrics(t.Context(), "-BJt4fCAtZE")
 	if err != nil || text != "First line\nSecond line" || source != "LyricFind" {

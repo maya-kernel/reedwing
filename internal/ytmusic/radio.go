@@ -12,6 +12,19 @@ const (
 	listRadioPrefix = "RDAMPL"
 )
 
+// Song returns what the song in a video is called.
+func (client *Client) Song(ctx context.Context, videoID string) (music.Song, error) {
+	answer, err := client.askForQueue(ctx, videoID, "")
+	if err != nil {
+		return music.Song{}, err
+	}
+	songs := queueIn(answer)
+	if len(songs) == 0 || songs[0].ID != song.IDFromVideo(videoID) {
+		return music.Song{}, ErrNotFound
+	}
+	return songs[0], nil
+}
+
 // SongRadio returns songs like the one in a video, without that song.
 func (client *Client) SongRadio(ctx context.Context, videoID, country string) ([]music.Song, error) {
 	answer, err := client.askForQueue(ctx, videoID, country)
