@@ -25,7 +25,12 @@ const (
 	// hang on a connection that has gone dead, while a second one goes through.
 	secondTryAfter = 1500 * time.Millisecond
 	maxTries       = 2
+
+	// YouTube refuses for longer when it is asked again and again.
+	restAfterRefusal = 5 * time.Minute
 )
+
+var errResting = errors.New("YouTube refused a moment ago, so it is left alone")
 
 // Catalogues searches YouTube Music and YouTube.
 type Catalogues interface {
@@ -43,11 +48,19 @@ type Finder struct {
 	// backup searches YouTube when the catalogues can't.
 	backup Searcher
 	cloud  Searcher
+
+	mutex        sync.Mutex
+	restingUntil map[lavalink.Catalogue]time.Time
 }
 
 // New makes a finder.
 func New(catalogues Catalogues, backup, cloud Searcher) *Finder {
-	return &Finder{catalogues: catalogues, backup: backup, cloud: cloud}
+	return &Finder{
+		catalogues:   catalogues,
+		backup:       backup,
+		cloud:        cloud,
+		restingUntil: map[lavalink.Catalogue]time.Time{},
+	}
 }
 
 // Find returns up to five candidates, the most likely first. SoundCloud is only asked
@@ -119,8 +132,11 @@ func (finder *Finder) findOnYouTube(ctx context.Context, text string) ([]song.Ca
 }
 
 // search asks a catalogue again when it fails or takes too long, and returns the
-// first answer that arrives.
+// first answer that arrives. After a refusal it is left alone for a while.
 func (finder *Finder) search(ctx context.Context, catalogue lavalink.Catalogue, text string) ([]song.Candidate, error) {
+	if finder.isResting(catalogue) {
+		return nil, errResting
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -146,6 +162,9 @@ func (finder *Finder) search(ctx context.Context, catalogue lavalink.Catalogue, 
 			}
 			failures = append(failures, answer.err)
 			if len(failures) == maxTries {
+				if errors.Is(answer.err, lavalink.ErrNoAnswer) {
+					finder.rest(catalogue)
+				}
 				return nil, errors.Join(failures...)
 			}
 		case <-slow:
@@ -156,6 +175,19 @@ func (finder *Finder) search(ctx context.Context, catalogue lavalink.Catalogue, 
 			go try()
 		}
 	}
+}
+
+func (finder *Finder) isResting(catalogue lavalink.Catalogue) bool {
+	finder.mutex.Lock()
+	defer finder.mutex.Unlock()
+	return time.Now().Before(finder.restingUntil[catalogue])
+}
+
+func (finder *Finder) rest(catalogue lavalink.Catalogue) {
+	finder.mutex.Lock()
+	defer finder.mutex.Unlock()
+	finder.restingUntil[catalogue] = time.Now().Add(restAfterRefusal)
+	slog.Warn("YouTube refuses to search, so it is left alone for a while", "catalogue", catalogue)
 }
 
 func merge(music, videos []song.Candidate) []song.Candidate {

@@ -5,8 +5,10 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
+	"time"
 
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -128,6 +130,40 @@ func TestFindTriesAgain(t *testing.T) {
 			})
 		})
 	}
+}
+
+// refusing counts how often YouTube is asked while it answers nothing.
+type refusing struct{ searches atomic.Int32 }
+
+func (refusing *refusing) Search(context.Context, lavalink.Catalogue, string) ([]song.Candidate, error) {
+	refusing.searches.Add(1)
+	return nil, lavalink.ErrNoAnswer
+}
+
+func TestARefusalLeavesYouTubeAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		catalogues := &refusing{}
+		finder := New(catalogues, fakeBackup{found: []string{"b1"}}, fakeBackup{})
+		find := func() {
+			t.Helper()
+			found, err := finder.Find(t.Context(), song.Query{Title: "Song"}, song.MusicAndVideos)
+			if err != nil || len(found) != 1 || found[0].ID != "b1" {
+				t.Fatalf("got %v, %v", found, err)
+			}
+		}
+
+		const bothCatalogues = 2
+		find()
+		find()
+		if asked := catalogues.searches.Load(); asked != maxTries*bothCatalogues {
+			t.Errorf("asked %d times", asked)
+		}
+		time.Sleep(restAfterRefusal)
+		find()
+		if asked := catalogues.searches.Load(); asked != 2*maxTries*bothCatalogues {
+			t.Errorf("asked %d times after the rest", asked)
+		}
+	})
 }
 
 // known gives whole candidates, as the comparison needs them.

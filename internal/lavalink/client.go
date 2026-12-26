@@ -5,6 +5,7 @@ package lavalink
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -35,6 +36,9 @@ type Client struct {
 	password string
 	http     *http.Client
 }
+
+// ErrNoAnswer means Lavalink works, but got nothing out of YouTube.
+var ErrNoAnswer = errors.New("YouTube didn't answer Lavalink's search")
 
 // New makes a client. Time limits come from each call's context.
 func New(baseURL, password string) *Client {
@@ -76,7 +80,7 @@ func (client *Client) Search(ctx context.Context, catalogue Catalogue, text stri
 	case "search":
 		return candidatesFrom(reply.Data)
 	default:
-		return nil, fmt.Errorf("lavalink answered the search with %q", reply.LoadType)
+		return nil, fmt.Errorf("%w: %q", ErrNoAnswer, reply.LoadType)
 	}
 }
 
