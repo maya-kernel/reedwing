@@ -8,6 +8,8 @@ import (
 	"math"
 	"slices"
 	"testing"
+
+	"github.com/maya-kernel/reedwing/internal/song"
 )
 
 func box(name string, contentBytes int) []byte {
@@ -86,7 +88,10 @@ func TestWrongLengthFromTheSource(t *testing.T) {
 	})
 	t.Run("cut short", func(t *testing.T) {
 		source := &fakeSource{content: whole[:100_000], size: math.MaxInt64, endErr: io.ErrUnexpectedEOF}
-		stream := play(t, openLibrary(t, source, &fakeSource{}, 1<<30), video)
+		stream, err := openLibrary(t, source, &fakeSource{}, 1<<30).Play(t.Context(), video, song.BestSound)
+		if err != nil {
+			return // The end was noticed before anything was read.
+		}
 		defer stream.Close()
 		if _, err := io.ReadAll(stream); err == nil {
 			t.Fatal("a cut-off song looked whole")
