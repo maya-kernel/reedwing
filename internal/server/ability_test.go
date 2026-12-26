@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"slices"
@@ -76,6 +77,26 @@ func TestAnyCallCountsAsUsingTheKey(t *testing.T) {
 	}
 	if link, err := fixture.store.Find(key); err != nil || link.LastUsed == "" {
 		t.Errorf("last used %q, error %v", link.LastUsed, err)
+	}
+}
+
+type everyVideoIsASong struct{}
+
+func (everyVideoIsASong) PlaysSongOf(context.Context, string) bool { return true }
+
+func TestALosslessSongHasNothingToSkip(t *testing.T) {
+	// There is nobody to ask for what is marked in the video, so asking would fail.
+	fixture := newFixture(t, fakeSource{}, 5)
+	link, err := fixture.store.Find(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fixture.store.AllowLossless(link.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	answer := send(fixture.handler, http.MethodGet, "/v1/skips/yt-aaaaaaaaaaa", "", bearer(key))
+	if answer.Code != http.StatusOK || !strings.Contains(answer.Body.String(), `"skips":[]`) {
+		t.Errorf("answered %d %s", answer.Code, answer.Body)
 	}
 }
 

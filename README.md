@@ -186,9 +186,10 @@ Reedwing's own files on your computer, never shown again, and gone when you pres
 ## Lossless from Tidal
 
 This is optional and off until you turn it on. With your own Tidal subscription, Reedwing plays
-songs in CD quality, and everything Tidal doesn't have still plays from YouTube. A separate
-open-source project, [hifi-api](https://github.com/binimum/hifi-api), talks to Tidal in a
-container of its own.
+songs in CD quality, and everything Tidal doesn't have still plays from YouTube. A music video
+plays as the song in it, which can be longer or shorter. Live versions, covers and remixes are
+never swapped for the original. A separate open-source project, [hifi-api](https://github.com/binimum/hifi-api),
+talks to Tidal in a container of its own.
 
 > [!CAUTION]
 > Read this before you turn it on:

@@ -77,9 +77,13 @@ func TestTheClosestTrackIsPicked(t *testing.T) {
 
 func TestSomeSongsHaveNoTrack(t *testing.T) {
 	song := music.Song{Title: "Blue Sky", Artists: []string{"The Example"}, DurationMs: 200_000}
-	video, withoutLength, explicit := song, song, song
-	video.IsVideo, withoutLength.DurationMs, explicit.IsExplicit = true, 0, true
-	for name, song := range map[string]music.Song{"a video": video, "no length": withoutLength, "an explicit one": explicit} {
+	withoutLength, explicit := song, song
+	withoutLength.DurationMs, explicit.IsExplicit = 0, true
+	endlessVideo, explicitVideo := withoutLength, explicit
+	endlessVideo.IsVideo, explicitVideo.IsVideo = true, true
+	for name, song := range map[string]music.Song{
+		"no length": withoutLength, "an explicit one": explicit, "an endless video": endlessVideo, "an explicit video": explicitVideo,
+	} {
 		if _, isFound := pick(song, []track{offer(1, "Blue Sky", "", 200, "The Example")}); isFound {
 			t.Errorf("%s got a track", name)
 		}
@@ -89,6 +93,43 @@ func TestSomeSongsHaveNoTrack(t *testing.T) {
 	notReady.StreamReady = false
 	if _, isFound := pick(song, []track{notReady}); isFound {
 		t.Error("a track that isn't ready was picked")
+	}
+}
+
+func TestAVideoPlaysAsItsSong(t *testing.T) {
+	song := offer(1, "Blue Sky", "", 217, "A Composer", "First Singer", "Second Singer")
+	cases := []struct {
+		why     string
+		title   string
+		artists []string
+		seconds int64
+		offered []track
+		want    int64
+	}{
+		{"cut shorter", "Blue Sky", []string{"First Singer"}, 172, []track{song}, 1},
+		{"cut to half", "Blue Sky", []string{"First Singer"}, 110, []track{song}, 1},
+		{"with an opening", "Blue Sky | The Film | First Singer", []string{"A Label"}, 290, []track{song}, 1},
+		{"a remaster", "Blue Sky (Official Video)", []string{"The Example"}, 190, []track{offer(1, "Blue Sky", "Remastered 2011", 200, "The Example")}, 1},
+		{"a newer one has fewer of the artists", "Blue Sky", []string{"First Singer", "Second Singer"}, 172,
+			[]track{offer(2, "Blue Sky", "", 195, "Somebody", "First Singer"), song}, 1},
+		{"the same length decides first", "Blue Sky", []string{"First Singer", "Second Singer"}, 196,
+			[]track{song, offer(2, "Blue Sky", "", 195, "First Singer")}, 2},
+		{"Tidal's first answer decides last", "Blue Sky", []string{"First Singer"}, 172,
+			[]track{song, offer(2, "Blue Sky", "", 210, "First Singer")}, 1},
+		{"a remix by name", "Blue Sky", []string{"First Singer"}, 172, []track{offer(2, "Blue Sky (Somebody Flip)", "", 172, "First Singer")}, noTrack},
+		{"a live video", "Blue Sky (Live)", []string{"First Singer"}, 217, []track{song}, noTrack},
+		{"somebody's cover", "Blue Sky Cover by Somebody", []string{"First Singer"}, 217, []track{song}, noTrack},
+		{"the duet of a song sung alone", "Blue Sky (Duet)", []string{"First Singer"}, 217, []track{song}, noTrack},
+		{"somebody else", "Blue Sky", []string{"Another Singer"}, 217, []track{song}, noTrack},
+		{"an hour of it", "Blue Sky", []string{"First Singer"}, 3600, []track{song}, noTrack},
+	}
+	for _, example := range cases {
+		t.Run(example.why, func(t *testing.T) {
+			video := music.Song{Title: example.title, Artists: example.artists, DurationMs: example.seconds * 1000, IsVideo: true}
+			if found, _ := pick(video, example.offered); found.ID != example.want {
+				t.Errorf("got %d", found.ID)
+			}
+		})
 	}
 }
 

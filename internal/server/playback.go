@@ -134,8 +134,9 @@ func (server *server) startListening(
 	return ctx, done, true
 }
 
-// skips answers for songs from elsewhere too: they have nothing marked.
-func (server *server) skips(writer http.ResponseWriter, request *http.Request, _ links.Link) {
+// skips answers for songs from elsewhere too: they have nothing marked. Neither has the
+// lossless song that plays in place of a video.
+func (server *server) skips(writer http.ResponseWriter, request *http.Request, link links.Link) {
 	id := request.PathValue("id")
 	if _, isValid := song.AddressFromID(id); !isValid {
 		writeUnknownSong(writer)
@@ -143,10 +144,15 @@ func (server *server) skips(writer http.ResponseWriter, request *http.Request, _
 	}
 	found := []skips.Skip{}
 	var err error
-	if videoID, isVideo := song.VideoFromID(id); isVideo {
+	videoID, isVideo := song.VideoFromID(id)
+	if isVideo && !server.playsSongOf(request.Context(), videoID, link) {
 		found, err = server.options.Skips.Of(request.Context(), videoID)
 	}
 	answer(writer, map[string]any{"skips": found}, err)
+}
+
+func (server *server) playsSongOf(ctx context.Context, videoID string, link links.Link) bool {
+	return link.Sound() == song.LosslessSound && server.options.Lossless.PlaysSongOf(ctx, videoID)
 }
 
 func writePlaybackError(writer http.ResponseWriter, err error) {

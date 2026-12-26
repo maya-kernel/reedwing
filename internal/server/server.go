@@ -31,6 +31,11 @@ type Finder interface {
 	Find(ctx context.Context, query song.Query, places song.Places) ([]song.Candidate, error)
 }
 
+// Lossless knows which videos play as something else for those allowed lossless.
+type Lossless interface {
+	PlaysSongOf(ctx context.Context, videoID string) bool
+}
+
 // Options configures the server.
 type Options struct {
 	Version   string
@@ -41,6 +46,7 @@ type Options struct {
 	Library   *audio.Library
 	Catalogue *catalogue.Catalogue
 	Skips     *skips.Client
+	Lossless  Lossless
 	Stations  *stations.Client
 }
 

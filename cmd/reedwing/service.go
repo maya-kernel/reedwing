@@ -119,6 +119,7 @@ func openService(environment environment) (*service, error) {
 		Library:   library,
 		Catalogue: catalogue.New(youTubeMusic, covers),
 		Skips:     skips.New(),
+		Lossless:  tidalSource,
 		Stations:  stations.New(),
 	})
 	admin.AddRoutes(mux, admin.Options{

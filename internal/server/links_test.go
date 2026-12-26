@@ -64,6 +64,7 @@ func newFixture(t *testing.T, source audio.Source, listenerLimit int) *fixture {
 		Catalogue: newCatalogue(t),
 		Finder:    recordingFinder{&fixture.places},
 		Library:   library,
+		Lossless:  everyVideoIsASong{},
 	})
 	fixture.handler = mux
 	return fixture

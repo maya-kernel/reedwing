@@ -96,10 +96,8 @@ func TestASongTidalDoesNotHaveIsAskedForOnce(t *testing.T) {
 func TestTidalIsNotAskedWithoutNeed(t *testing.T) {
 	tidal := newFakeTidal(t)
 	source, account := openSource(t, tidal)
-	for _, videoID := range []string{"video", "unknown"} {
-		if _, _, err := source.OpenAudio(t.Context(), videoID); !errors.Is(err, audio.ErrNotThere) {
-			t.Errorf("%s: got %v", videoID, err)
-		}
+	if _, _, err := source.OpenAudio(t.Context(), "unknown"); !errors.Is(err, audio.ErrNotThere) {
+		t.Errorf("unknown: got %v", err)
 	}
 	tidal.state = map[string]any{"isSignedIn": false}
 	account.look(t.Context())
@@ -108,6 +106,19 @@ func TestTidalIsNotAskedWithoutNeed(t *testing.T) {
 	}
 	if asked := tidal.questions.Load(); asked != 0 {
 		t.Errorf("Tidal was asked %d times", asked)
+	}
+}
+
+func TestOnlyVideosPlayAsAnotherSong(t *testing.T) {
+	source, account := openSource(t, newFakeTidal(t))
+	for videoID, want := range map[string]bool{"video": true, "known": false, "another": false, "unknown": false} {
+		if got := source.PlaysSongOf(t.Context(), videoID); got != want {
+			t.Errorf("%s: got %v", videoID, got)
+		}
+	}
+	account.change(AccountState{})
+	if source.PlaysSongOf(t.Context(), "video") {
+		t.Error("a video plays as its song while nobody is signed in")
 	}
 }
 

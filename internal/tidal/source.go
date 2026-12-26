@@ -19,9 +19,6 @@ const (
 	matchTimeout = 20 * time.Second
 	manyMatches  = 5000
 
-	// noTrack is kept for songs Tidal doesn't have.
-	noTrack = 0
-
 	testTimeout = 30 * time.Second
 	testSearch  = "Beethoven Für Elise"
 	testBytes   = 50_000
@@ -32,6 +29,16 @@ type Songs interface {
 	Song(ctx context.Context, videoID string) (music.Song, error)
 }
 
+// match is what a video plays as.
+type match struct {
+	// trackID is noTrack for songs Tidal doesn't have.
+	trackID int64
+	// isSongOfVideo means a music video plays as the song in it.
+	isSongOfVideo bool
+}
+
+const noTrack = 0
+
 // Source finds a video's song on Tidal and fetches it as a FLAC file. It is safe for
 // concurrent use.
 type Source struct {
@@ -39,7 +46,7 @@ type Source struct {
 	server  *server
 	songs   Songs
 	// matches are kept by a video's id.
-	matches *kept.Answers[int64]
+	matches *kept.Answers[match]
 	pieces  *http.Client
 }
 
@@ -49,7 +56,7 @@ func NewSource(account *Account, serverURL string, songs Songs) *Source {
 		account: account,
 		server:  newServer(serverURL),
 		songs:   songs,
-		matches: kept.New[int64](matchesLast, matchTimeout, manyMatches),
+		matches: kept.New[match](matchesLast, matchTimeout, manyMatches),
 		pieces:  &http.Client{},
 	}
 }
@@ -60,14 +67,24 @@ func (source *Source) OpenAudio(ctx context.Context, videoID string) (io.ReadClo
 	if !source.account.canPlay() {
 		return nil, 0, audio.ErrNotThere
 	}
-	trackID, err := source.trackOf(ctx, videoID)
+	found, err := source.matchOf(ctx, videoID)
 	if err != nil {
 		return nil, 0, err
 	}
-	if trackID == noTrack {
+	if found.trackID == noTrack {
 		return nil, 0, audio.ErrNotThere
 	}
-	return source.open(ctx, trackID)
+	return source.open(ctx, found.trackID)
+}
+
+// PlaysSongOf says whether a music video plays as the song in it. The two aren't cut alike,
+// so nothing that is known about places in the video fits then.
+func (source *Source) PlaysSongOf(ctx context.Context, videoID string) bool {
+	if !source.account.canPlay() {
+		return false
+	}
+	found, err := source.matchOf(ctx, videoID)
+	return err == nil && found.isSongOfVideo
 }
 
 // PlayTestSong finds out whether the account plays songs in lossless.
@@ -93,22 +110,25 @@ func (source *Source) PlayTestSong(ctx context.Context) error {
 	return fmt.Errorf("the test song: %w", audio.ErrNotThere)
 }
 
-func (source *Source) trackOf(ctx context.Context, videoID string) (int64, error) {
-	return source.matches.Get(ctx, videoID, func(ctx context.Context) (int64, error) {
+func (source *Source) matchOf(ctx context.Context, videoID string) (match, error) {
+	return source.matches.Get(ctx, videoID, func(ctx context.Context) (match, error) {
 		song, err := source.songs.Song(ctx, videoID)
-		if errors.Is(err, ytmusic.ErrNotFound) || err == nil && (song.IsVideo || len(song.Artists) == 0) {
-			return noTrack, nil
+		if errors.Is(err, ytmusic.ErrNotFound) || err == nil && len(song.Artists) == 0 {
+			return match{}, nil
 		}
 		if err != nil {
-			return noTrack, err
+			return match{}, err
 		}
 
 		tracks, err := source.search(ctx, searchText(song))
 		if err != nil {
-			return noTrack, err
+			return match{}, err
 		}
-		found, _ := pick(song, tracks)
-		return found.ID, nil
+		found, isFound := pick(song, tracks)
+		if !isFound {
+			return match{}, nil
+		}
+		return match{trackID: found.ID, isSongOfVideo: song.IsVideo}, nil
 	})
 }
 

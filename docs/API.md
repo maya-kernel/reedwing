@@ -140,7 +140,8 @@ there is one, which has room for a cover and lyrics. It may take some seconds to
 ## `GET /v1/skips/{id}`
 
 Says which parts of a video aren't music, such as talking before a song, so the player can
-jump over them. They are in order and don't overlap. Most songs have none.
+jump over them. They are in order and don't overlap. Most songs have none. Ask when the song
+starts: a video that plays as a lossless song has none either.
 
 ```json
 { "skips": [{ "startMs": 0, "endMs": 21808 }] }
