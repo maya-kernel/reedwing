@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/outside"
 	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/server"
 	"github.com/maya-kernel/reedwing/internal/settings"
@@ -99,6 +101,13 @@ func openService(environment environment) (*service, error) {
 		return nil, err
 	}
 
+	access, err := openOutsideAccess(environment)
+	if err != nil {
+		updater.Close()
+		library.Close()
+		return nil, err
+	}
+
 	listening := listeners.New(settingStore.Current().MaxListeners)
 	mux := http.NewServeMux()
 	server.AddRoutes(mux, server.Options{
@@ -124,9 +133,11 @@ func openService(environment environment) (*service, error) {
 		Cookies:   cookies,
 		Checker:   program,
 		Tidal:     tidalAccount,
+		Outside:   access,
 	})
+	mux.HandleFunc(outside.CheckPattern, access.AnswerCheck)
 	pages.AddAssets(mux)
-	stopWork := startWork(login.Run, covers.Run, tidalAccount.Run)
+	stopWork := startWork(login.Run, covers.Run, tidalAccount.Run, access.Run)
 	return &service{handler: mux, library: library, updater: updater, stopWork: stopWork}, nil
 }
 
@@ -141,6 +152,18 @@ func openYouTubeAccount(environment environment, catalogues *lavalink.Client) (*
 		return nil, nil, err
 	}
 	return login, cookies, nil
+}
+
+func openOutsideAccess(environment environment) (*outside.Access, error) {
+	_, port, err := net.SplitHostPort(environment.address)
+	if err != nil {
+		return nil, err
+	}
+	return outside.Open(outside.Options{
+		Path:    filepath.Join(environment.dataFolder, "outside.json"),
+		Port:    port,
+		Program: environment.cloudflaredPath,
+	})
 }
 
 // startWork runs what goes on in the background, and returns what stops it again.

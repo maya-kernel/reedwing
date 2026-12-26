@@ -17,6 +17,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/checkup"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/outside"
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/tidal"
 	"github.com/maya-kernel/reedwing/internal/youtube"
@@ -101,12 +102,18 @@ func newFixtureWith(t *testing.T, tidalURL string) *fixture {
 		t.Fatal(err)
 	}
 
+	access, err := outside.Open(outside.Options{Path: filepath.Join(folder, "outside.json"), Port: "26800"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	updater := &fakeUpdater{}
 	checker := &fakeChecker{}
 	options := Options{
 		Account: account, Links: linkStore, Listeners: listeners.New(5), Library: library,
 		Settings: settingStore, Checkup: fakeCheckup{}, Updater: updater,
 		Login: login, Cookies: cookies, Checker: checker, Tidal: tidal.NewAccount(tidalURL),
+		Outside: access,
 	}
 	mux := http.NewServeMux()
 	AddRoutes(mux, options)
@@ -156,6 +163,11 @@ var calls = map[string]string{
 	"/admin/youtube/cookies?again":  http.MethodDelete,
 	"/admin/tidal":                  http.MethodPost,
 	"/admin/tidal?again":            http.MethodDelete,
+	"/admin/outside/mode":           http.MethodPut,
+	"/admin/outside/tunnel":         http.MethodPut,
+	"/admin/outside/tunnel?again":   http.MethodDelete,
+	"/admin/outside/check":          http.MethodPost,
+	"/admin/outside/address":        http.MethodDelete,
 }
 
 func TestEveryCallNeedsASession(t *testing.T) {

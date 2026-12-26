@@ -60,6 +60,7 @@ type Options struct {
 	Cookies   *youtube.Cookies
 	Checker   AccountChecker
 	Tidal     *tidal.Account
+	Outside   *outside.Access
 }
 
 type admin struct {
@@ -102,6 +103,11 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("DELETE /admin/youtube/cookies", admin.requireSession(admin.removeCookies))
 	handle("POST /admin/tidal", admin.requireSession(admin.signInToTidal))
 	handle("DELETE /admin/tidal", admin.requireSession(admin.signOutOfTidal))
+	handle("PUT /admin/outside/mode", admin.requireSession(admin.chooseWayIn))
+	handle("PUT /admin/outside/tunnel", admin.requireSession(admin.saveTunnel))
+	handle("DELETE /admin/outside/tunnel", admin.requireSession(admin.removeTunnel))
+	handle("POST /admin/outside/check", admin.requireSession(admin.checkAddress))
+	handle("DELETE /admin/outside/address", admin.requireSession(admin.forgetAddress))
 }
 
 // showPage opens the page for making links to visitors from outside.
@@ -236,6 +242,7 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"login":     admin.options.Login.State(),
 		"cookies":   admin.options.Cookies.State(),
 		"tidal":     admin.options.Tidal.State(),
+		"outside":   admin.options.Outside.State(),
 	})
 }
 

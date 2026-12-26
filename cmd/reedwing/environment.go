@@ -27,6 +27,8 @@ type environment struct {
 	// tidalURL is hifi-api, and tidalKeeperURL what signs it in. Its container is optional.
 	tidalURL       string
 	tidalKeeperURL string
+	// cloudflaredPath is the program that runs a Cloudflare Tunnel.
+	cloudflaredPath string
 }
 
 func readEnvironment() (environment, error) {
@@ -46,6 +48,7 @@ func readEnvironment() (environment, error) {
 		ytdlpPath:        variable("YTDLP_PATH", "yt-dlp"),
 		tidalURL:         variable("TIDAL_URL", ""),
 		tidalKeeperURL:   variable("TIDAL_KEEPER_URL", ""),
+		cloudflaredPath:  variable("CLOUDFLARED_PATH", "cloudflared"),
 	}, nil
 }
 
