@@ -66,14 +66,15 @@ type place struct {
 }
 
 func (client *Client) ask(ctx context.Context, call string, from place, question map[string]any) (node, error) {
-	if client.isResting() {
-		return node{}, ErrRefused
-	}
 	select {
 	case client.slots <- struct{}{}:
 		defer func() { <-client.slots }()
 	case <-ctx.Done():
 		return node{}, ctx.Err()
+	}
+	// Checked last: YouTube may have refused another question during the wait.
+	if client.isResting() {
+		return node{}, ErrRefused
 	}
 
 	response, err := client.send(ctx, call, from, question)
