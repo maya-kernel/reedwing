@@ -124,9 +124,17 @@ func isExplicit(badges node) bool {
 }
 
 func (read item) asSong() (music.Song, bool) {
+	if read.videoType == episodeVideoType || read.kind == "Episode" {
+		return music.Song{}, false
+	}
+	return read.asPlaylistEntry()
+}
+
+// asPlaylistEntry keeps episodes too. A song counts as one when its uploader has a podcast.
+func (read item) asPlaylistEntry() (music.Song, bool) {
 	id := song.IDFromVideo(read.videoID)
 	_, isVideo := song.VideoFromID(id)
-	if !isVideo || read.title == "" || read.videoType == episodeVideoType || read.kind == "Episode" {
+	if !isVideo || read.title == "" {
 		return music.Song{}, false
 	}
 	return music.Song{
@@ -206,6 +214,14 @@ func listOf[Kind any](items []item, read func(item) (Kind, bool)) []Kind {
 
 // songsFrom leaves out songs without an artist, unless there is one to fill in.
 func songsFrom(items []item, fallback details, picture string) []music.Song {
+	return readSongs(items, fallback, picture, item.asSong)
+}
+
+func playlistEntriesFrom(items []item, picture string) []music.Song {
+	return readSongs(items, details{}, picture, item.asPlaylistEntry)
+}
+
+func readSongs(items []item, fallback details, picture string, asSong func(item) (music.Song, bool)) []music.Song {
 	return listOf(items, func(read item) (music.Song, bool) {
 		if len(read.artists) == 0 {
 			read.artists, read.artistID = fallback.artists, fallback.artistID
@@ -216,7 +232,7 @@ func songsFrom(items []item, fallback details, picture string) []music.Song {
 		if read.picture == "" {
 			read.picture = picture
 		}
-		found, isSong := read.asSong()
+		found, isSong := asSong(read)
 		return found, isSong && len(found.Artists) > 0
 	})
 }

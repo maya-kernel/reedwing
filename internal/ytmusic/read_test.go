@@ -1,6 +1,7 @@
 package ytmusic
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"io"
@@ -153,6 +154,17 @@ func TestLongPlaylistIsReadToTheEnd(t *testing.T) {
 	start, err := client.Playlist(t.Context(), id, "", 1)
 	if err != nil || len(start.Songs) != 4 || !start.IsPartial {
 		t.Errorf("%d songs, partial: %t, %v", len(start.Songs), start.IsPartial, err)
+	}
+}
+
+func TestPlaylistKeepsSongsThatCountAsEpisodes(t *testing.T) {
+	client := openSaved(t, func(_ string, answer []byte) []byte {
+		return bytes.ReplaceAll(answer, []byte("MUSIC_VIDEO_TYPE_OMV"), []byte(episodeVideoType))
+	})
+
+	page, err := client.Playlist(t.Context(), "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", "", 1000)
+	if err != nil || len(page.Songs) != 8 {
+		t.Errorf("%d songs, %v", len(page.Songs), err)
 	}
 }
 

@@ -194,7 +194,7 @@ func (client *Client) Playlist(ctx context.Context, id, country string, wanted i
 	return music.PlaylistPage{
 		Playlist:    playlist,
 		Description: header.description,
-		Songs:       songsFrom(itemsFrom(rows), details{}, header.picture),
+		Songs:       playlistEntriesFrom(itemsFrom(rows), header.picture),
 		IsPartial:   nextRowsToken(rows) != "",
 	}, nil
 }
