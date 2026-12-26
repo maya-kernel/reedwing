@@ -1,5 +1,6 @@
 import { copyText, send, showBriefly, showLasting } from "/assets/api.js";
 import { abilityNames } from "/assets/names.js";
+import { listenToOutside, showOutside } from "/assets/outside.js";
 import { listenToTidal, showTidal } from "/assets/tidal.js";
 import { listenToYouTube, showYouTube } from "/assets/youtube.js";
 
@@ -42,6 +43,7 @@ function start() {
   element("#copy-setup-link").addEventListener("click", () => copyNewKey("#copy-setup-link", setupLink(), "Copy setup link"));
   listenToYouTube(change, refresh);
   listenToTidal(change, refresh);
+  listenToOutside(change, refresh);
   settingsForm.addEventListener("change", saveSettings);
   settingsForm.addEventListener("submit", (event) => event.preventDefault());
 
@@ -152,6 +154,7 @@ function show() {
   showExceptions();
   showYouTube(state);
   showTidal(state, change);
+  showOutside(state, refresh);
   showSettings();
 }
 
@@ -217,7 +220,7 @@ function hideKey() {
 }
 
 // Opens the public page with the key filled in.
-const setupLink = () => `${state.settings.publicAddress}/configure#${newKey.key}`;
+const setupLink = () => `${state.outside.address || state.settings.publicAddress}/configure#${newKey.key}`;
 
 async function copyNewKey(button, text, usualWords) {
   const label = element(`${button} span`);
@@ -337,6 +340,8 @@ function showRows(table, template, items, idOf, addActions, fill) {
 }
 
 function showSettings() {
+  // The checked domain takes its place while there is one.
+  element("#home-address").hidden = Boolean(state.outside.address);
   if (settingsForm.contains(document.activeElement)) return;
   settingsForm.elements.publicAddress.value = state.settings.publicAddress;
   settingsForm.elements.maxListeners.value = state.settings.maxListeners;

@@ -8,6 +8,7 @@
   <link rel="icon" href="/assets/logo.svg">
   <link rel="stylesheet" href="/assets/style.css">
   <link rel="stylesheet" href="/assets/admin.css">
+  <link rel="stylesheet" href="/assets/outside.css">
   <script type="module" src="/assets/admin.js"></script>
 </head>
 <body>
@@ -161,12 +162,196 @@
         <div id="lossless-keys" class="switches"></div>
       </section>
 
+      <section class="box" id="outside">
+        <header>
+          <div class="account-part"><h2>Outside access</h2> <small role="status"></small></div>
+        </header>
+        <p class="hint">Reach Reedwing from anywhere at your own domain, with HTTPS. This admin page still only opens at home.</p>
+
+        <div class="ways" role="radiogroup" aria-label="How Reedwing is reached">
+          <label class="way">
+            <span class="way-head"><input type="radio" name="way" value="tunnel"> Cloudflare Tunnel <span class="chip">Recommended</span></span>
+            <span class="way-text">No router changes. Needs a domain on Cloudflare, which may limit streaming a lot of audio.</span>
+            <span class="way-note"></span>
+          </label>
+          <label class="way">
+            <span class="way-head"><input type="radio" name="way" value="proxy"> My own reverse proxy</span>
+            <span class="way-text">Your router forwards ports 80 and 443 to Caddy or Nginx.</span>
+            <span class="way-note"></span>
+          </label>
+          <label class="way">
+            <span class="way-head"><input type="radio" name="way" value="off"> Home network only</span>
+            <span class="way-text">Players reach Reedwing only at home.</span>
+            <span class="way-note"></span>
+          </label>
+        </div>
+
+        <div id="outside-address" hidden>
+          <dl class="fields">
+            <dt>Address</dt>
+            <dd><span class="mono" id="address-text"></span><button type="button" class="copy" data-copies="address"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button></dd>
+            <dt>Link page</dt>
+            <dd><span class="mono" id="link-page-text"></span><button type="button" class="copy" data-copies="linkPage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button></dd>
+          </dl>
+          <p class="outcome" role="status" hidden></p>
+          <div class="actions">
+            <button type="button" class="danger" id="forget-address">Forget</button>
+            <button type="button" id="change-address">Change</button>
+            <button type="button" class="main" id="check-again">Check again</button>
+          </div>
+        </div>
+
+        <div id="outside-steps" hidden>
+          <div class="steps-head">
+            <button type="button" class="disclosure" aria-expanded="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              <span></span>
+            </button>
+            <button type="button" id="keep-address">Cancel</button>
+          </div>
+
+          <ol class="guide" data-way="tunnel">
+            <li>
+              <h3>Create a tunnel</h3>
+              <p>In the <a href="https://dash.cloudflare.com/" target="_blank" rel="noreferrer">Cloudflare dashboard</a>, go to <b>Networking</b>, then <b>Tunnels</b>, and create a <b>Cloudflared</b> tunnel.</p>
+            </li>
+            <li>
+              <h3>Paste its install command</h3>
+              <p>Copy any of the commands Cloudflare shows. Reedwing takes the token from it and runs the tunnel itself.</p>
+              <div class="saved-tunnel" hidden>
+                <span>Saved · <span class="mono" id="tunnel-id"></span></span>
+                <button type="button" id="replace-tunnel">Replace</button>
+                <button type="button" class="danger" id="remove-tunnel">Remove</button>
+              </div>
+              <form id="tunnel-form">
+                <textarea class="mono" name="command" rows="3" spellcheck="false" autocomplete="off" placeholder="cloudflared service install eyJhIjoi…" aria-label="Tunnel command or token" required></textarea>
+                <p class="problem" role="alert" hidden></p>
+                <div class="actions">
+                  <button type="button" id="keep-tunnel">Cancel</button>
+                  <button class="main">Save and connect</button>
+                </div>
+              </form>
+              <p class="problem" id="tunnel-problem" role="status" hidden></p>
+            </li>
+            <li>
+              <h3>Add a route</h3>
+              <p>Open the tunnel, select <b>Add route</b>, then <b>Published application</b>, and fill it in:</p>
+              <dl class="fields">
+                <dt>Subdomain</dt>
+                <dd><span class="mono">music</span> <span class="quiet">or any name</span></dd>
+                <dt>Domain</dt>
+                <dd class="quiet">Your domain</dd>
+                <dt>Service URL</dt>
+                <dd><span class="mono" id="service-text"></span><button type="button" class="copy" data-copies="service"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button></dd>
+              </dl>
+              <details>
+                <summary>If something doesn't match</summary>
+                <ul>
+                  <li>If the form has a separate Type box, pick HTTP and enter the rest of the service URL.</li>
+                  <li>Use one name in front of your domain. A longer one such as music.home.example.com needs a paid certificate.</li>
+                  <li>Don't put a Cloudflare Access login in front of it. Players sign in to Reedwing with their own key.</li>
+                </ul>
+              </details>
+            </li>
+            <li class="check-step">
+              <h3>Check your address</h3>
+              <p id="tunnel-check-hint"></p>
+              <form class="check-form">
+                <input type="text" class="mono domain" inputmode="url" placeholder="music.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" aria-label="Your address">
+                <button class="main">Check and use</button>
+              </form>
+              <p class="problem" role="alert" hidden></p>
+            </li>
+          </ol>
+
+          <ol class="guide" data-way="proxy">
+            <li>
+              <h3>Your domain</h3>
+              <input type="text" class="mono domain" inputmode="url" placeholder="music.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="512" aria-label="Your domain">
+            </li>
+            <li>
+              <h3>Point it at your home</h3>
+              <p>Add this record where your domain's DNS is managed:</p>
+              <dl class="fields">
+                <dt>Type</dt>
+                <dd class="mono">A</dd>
+                <dt>Name</dt>
+                <dd class="mono" id="record-name"></dd>
+                <dt>Value</dt>
+                <dd class="quiet">Your home's public IP address</dd>
+                <dt>Proxy</dt>
+                <dd class="quiet">DNS only, if it's on Cloudflare</dd>
+              </dl>
+              <details>
+                <summary>If something doesn't match</summary>
+                <ul>
+                  <li>To see your public IP address, search "what is my IP" on a device at home.</li>
+                  <li>If that address changes now and then, the record needs a dynamic DNS updater. The Cloudflare Tunnel avoids this.</li>
+                </ul>
+              </details>
+            </li>
+            <li>
+              <h3>Open ports 80 and 443</h3>
+              <p>In your router's <b>Port forwarding</b> settings, send TCP ports 80 and 443 to the computer that runs your proxy. Don't forward Reedwing's own port: it should only be reached through the proxy.</p>
+              <details>
+                <summary>If something doesn't match</summary>
+                <ul>
+                  <li>Port 80 lets the proxy get its HTTPS certificate. Players use 443.</li>
+                  <li>If your router's internet address differs from your public IP, your provider shares it between homes and ports can't be opened. Use the Cloudflare Tunnel instead.</li>
+                </ul>
+              </details>
+            </li>
+            <li>
+              <h3>Add it to your proxy</h3>
+              <fieldset class="segments">
+                <legend>Your proxy runs on</legend>
+                <label><input type="radio" name="place" value="docker" checked>This computer, in Docker</label>
+                <label><input type="radio" name="place" value="host">This computer</label>
+                <label><input type="radio" name="place" value="other">Another computer</label>
+              </fieldset>
+              <p data-place="other">Reedwing only answers this computer until you change <span class="mono">"127.0.0.1:26800:26800"</span> to <span class="mono">"26800:26800"</span> in compose.yml and run <span class="mono">docker compose up -d</span>.</p>
+              <div class="snippet">
+                <div class="snippet-head">
+                  <fieldset class="segments">
+                    <legend class="unseen">Proxy</legend>
+                    <label><input type="radio" name="proxy" value="caddy" checked>Caddy</label>
+                    <label><input type="radio" name="proxy" value="nginx">Nginx</label>
+                  </fieldset>
+                  <button type="button" class="copy" data-copies="snippet"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button>
+                </div>
+                <pre class="mono" id="snippet-text" tabindex="0"></pre>
+              </div>
+              <p data-proxy="caddy">Add it to your Caddyfile and reload Caddy. It gets the HTTPS certificate by itself.</p>
+              <p data-proxy="nginx">Add it as a site, reload Nginx, then run <span class="mono" id="certbot-text"></span> for HTTPS.</p>
+              <details>
+                <summary>If something doesn't match</summary>
+                <ul>
+                  <li data-proxy="caddy">Caddy in Docker reloads with <span class="mono">docker exec &lt;container&gt; caddy reload --config /etc/caddy/Caddyfile</span>.</li>
+                  <li data-place="docker">On Linux, add <span class="mono">extra_hosts: ["host.docker.internal:host-gateway"]</span> to the proxy's compose service, change <span class="mono">"127.0.0.1:26800:26800"</span> to <span class="mono">"26800:26800"</span> in Reedwing's compose.yml, and recreate both.</li>
+                  <li data-place="other">Replace &lt;this computer's address&gt; with this computer's home network address, for example 192.168.1.20.</li>
+                  <li>A new DNS record can take a few minutes to be seen everywhere.</li>
+                </ul>
+              </details>
+            </li>
+            <li class="check-step">
+              <h3>Check your address</h3>
+              <p>Reedwing calls itself through the internet to make sure your address really reaches it.</p>
+              <form class="check-form">
+                <span class="mono typed-domain"></span>
+                <button class="main">Check and use</button>
+              </form>
+              <p class="problem" role="alert" hidden></p>
+            </li>
+          </ol>
+        </div>
+      </section>
+
       <form class="box" id="settings">
         <header>
           <h2>Settings</h2>
           <span id="settings-note" role="status"></span>
         </header>
-        <label class="setting">Address people use <input type="text" class="wide" name="publicAddress" autocomplete="off" spellcheck="false"></label>
+        <label class="setting" id="home-address">Address people use <input type="text" class="wide" name="publicAddress" autocomplete="off" spellcheck="false"></label>
         <label class="setting">People listening at once <input type="number" name="maxListeners" min="1" max="100"></label>
         <label class="setting">Space for temporary songs <span><input type="number" name="cacheGigabytes" min="0.1" max="1000" step="0.1"> GB</span></label>
       </form>
@@ -259,6 +444,15 @@
       <button type="button" class="danger" id="cancel-tidal">Cancel</button>
       <a class="button main tidal-page" target="_blank" rel="noreferrer">Open page</a>
     </div>
+  </dialog>
+
+  <dialog id="confirm-outside">
+    <h2></h2>
+    <p></p>
+    <form method="dialog" class="actions">
+      <button>Cancel</button>
+      <button class="danger"></button>
+    </form>
   </dialog>
 
   <template id="ability-switch">

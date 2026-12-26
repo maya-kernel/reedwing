@@ -15,7 +15,8 @@ var files embed.FS
 
 var assets = []string{
 	"style.css", "public.css", "public.js", "choices.js",
-	"admin.css", "admin.js", "youtube.js", "tidal.js", "api.js", "names.js", "logo.svg",
+	"admin.css", "admin.js", "youtube.js", "tidal.js", "api.js",
+	"outside.css", "outside.js", "names.js", "logo.svg",
 }
 
 // Public sends the page where people make and change their link.

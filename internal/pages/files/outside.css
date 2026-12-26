@@ -1,0 +1,402 @@
+/* Outside access on the admin page: the ways in, and a numbered guide for each. */
+#outside .hint {
+  padding: 13px 18px 0;
+  color: var(--ink-quiet);
+  font-size: 13px;
+}
+
+#outside .mono {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+#outside .quiet {
+  color: var(--ink-quiet);
+}
+
+#outside .actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 10px;
+  padding: 14px 18px 18px;
+}
+
+.way {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  cursor: pointer;
+  transition: border-color var(--motion), background var(--motion);
+}
+
+.way:hover {
+  border-color: var(--ink-quiet);
+}
+
+.way:has(:checked) {
+  border-color: var(--accent);
+  background: var(--fill);
+}
+
+.way:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.way input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  outline: none;
+  accent-color: var(--accent);
+}
+
+.way-head {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.way-text,
+.way-note {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.way-note {
+  margin-top: auto;
+  color: var(--ink-quiet);
+  overflow-wrap: anywhere;
+}
+
+.way-note:empty {
+  display: none;
+}
+
+.chip {
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--good-fill);
+  color: var(--good);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+#outside-address {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-top: 1px solid var(--line);
+}
+
+.outcome {
+  color: var(--good);
+  font-size: 14px;
+}
+
+.outcome.problem {
+  color: var(--danger);
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13.5px;
+}
+
+.fields dt,
+.fields dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 42px;
+  padding: 5px 14px;
+}
+
+.fields dt {
+  min-width: 118px;
+  border-right: 1px solid var(--line);
+  color: var(--ink-soft);
+}
+
+.fields dt ~ dt,
+.fields dt ~ dt + dd {
+  border-top: 1px solid var(--line);
+}
+
+.fields .copy {
+  margin-left: auto;
+}
+
+.steps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 18px;
+  border-top: 1px solid var(--line);
+}
+
+#keep-address {
+  margin-left: auto;
+}
+
+.disclosure {
+  margin-left: -8px;
+  padding: 0 8px;
+  border-color: transparent;
+  background: none;
+  font-size: 14px;
+}
+
+.disclosure svg {
+  transition: transform var(--motion);
+}
+
+.disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.guide {
+  padding: 0 18px;
+  border-top: 1px solid var(--line);
+  counter-reset: step;
+  list-style: none;
+}
+
+.guide > li {
+  position: relative;
+  display: grid;
+  gap: 9px;
+  padding: 16px 0 16px 38px;
+  counter-increment: step;
+}
+
+.guide > li + li {
+  border-top: 1px solid var(--line);
+}
+
+.guide > li::before {
+  position: absolute;
+  top: 15px;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--fill);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 12.5px;
+  font-weight: 600;
+  content: counter(step);
+}
+
+.guide h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.guide p {
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+
+.guide .problem {
+  color: var(--danger);
+}
+
+.guide b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.guide a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.guide input[type="text"] {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 9px;
+}
+
+.guide textarea {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--fill);
+  color: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  word-break: break-all;
+}
+
+#tunnel-form {
+  display: grid;
+  gap: 10px;
+}
+
+.saved-tunnel,
+.check-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.saved-tunnel > span,
+.typed-domain {
+  flex: 1;
+}
+
+.check-form input[type="text"] {
+  flex: 1 1 220px;
+}
+
+.guide .check-form button {
+  height: 38px;
+}
+
+.guide details {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.guide summary {
+  width: fit-content;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.guide summary:hover {
+  color: var(--ink);
+}
+
+.guide details ul {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  padding-left: 20px;
+}
+
+.segments {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.segments legend {
+  float: left;
+  padding: 0;
+  margin-right: 6px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
+}
+
+.segments label {
+  position: relative;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink-soft);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segments label:has(:checked) {
+  border-color: var(--accent);
+  background: var(--fill);
+  color: var(--ink);
+}
+
+.segments label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.segments input {
+  position: absolute;
+  opacity: 0;
+}
+
+.unseen {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.snippet {
+  overflow: hidden;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.snippet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  background: var(--fill);
+}
+
+.snippet pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  line-height: 1.6;
+  tab-size: 4;
+}
+
+@media (max-width: 560px) {
+  .fields dt,
+  .fields dd {
+    padding-inline: 10px;
+  }
+
+  .fields dt {
+    min-width: 0;
+  }
+
+  #outside .fields .mono {
+    font-size: 12px;
+  }
+
+  .check-form button {
+    margin-left: auto;
+  }
+
+  .guide > li {
+    padding-left: 34px;
+  }
+}
