@@ -14,6 +14,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/jsonfile"
 	"github.com/maya-kernel/reedwing/internal/song"
 )
@@ -42,6 +43,8 @@ type Link struct {
 	KeyHash  string       `json:"keyHash"`
 	Choices  song.Choices `json:"choices"`
 	IsOff    bool         `json:"isOff"`
+	// Exceptions are the host's switches for this link alone.
+	Exceptions ability.Exceptions `json:"exceptions,omitempty"`
 	// LastUsed is a day in UTC, or empty. Nothing finer is kept about people.
 	LastUsed string `json:"lastUsed"`
 }
@@ -134,6 +137,14 @@ func (store *Store) Update(id, name string, choices song.Choices) error {
 // SwitchOn lets a link play again, or stops it without removing it.
 func (store *Store) SwitchOn(id string, isOn bool) error {
 	return store.changeLink(id, func(link *Link) { link.IsOff = !isOn })
+}
+
+// SetExceptions replaces the host's switches for this link alone.
+func (store *Store) SetExceptions(id string, exceptions ability.Exceptions) error {
+	if err := exceptions.Check(); err != nil {
+		return err
+	}
+	return store.changeLink(id, func(link *Link) { link.Exceptions = exceptions })
 }
 
 // Remove deletes a link for good.

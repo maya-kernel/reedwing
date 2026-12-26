@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func createLink(t *testing.T, store *Store) (string, Link) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if found, err := store.Find(key); err != nil || found != link {
+	if found, err := store.Find(key); err != nil || !reflect.DeepEqual(found, link) {
 		t.Fatalf("found %+v, %v", found, err)
 	}
 	return key, link
@@ -64,7 +65,7 @@ func TestUpdate(t *testing.T) {
 			}
 		})
 	}
-	if found, err := store.Find(key); err != nil || found.Name != "Laptop" || found.Choices != choices {
+	if found, err := store.Find(key); err != nil || found.Name != "Laptop" || !reflect.DeepEqual(found.Choices, choices) {
 		t.Fatalf("found %+v, %v", found, err)
 	}
 }

@@ -3,7 +3,10 @@ package settings
 import (
 	"errors"
 	"path/filepath"
+	"reflect"
 	"testing"
+
+	"github.com/maya-kernel/reedwing/internal/ability"
 )
 
 func TestSave(t *testing.T) {
@@ -21,6 +24,8 @@ func TestSave(t *testing.T) {
 		"nobody may listen":   {func(s *Settings) { s.MaxListeners = 0 }, ErrListeners},
 		"too many listeners":  {func(s *Settings) { s.MaxListeners = 101 }, ErrListeners},
 		"no space":            {func(s *Settings) { s.CacheMegabytes = 0 }, ErrCache},
+		"one ability off":     {func(s *Settings) { s.AbilitiesOff = []ability.Ability{ability.Radio} }, nil},
+		"an unknown ability":  {func(s *Settings) { s.AbilitiesOff = []ability.Ability{"teleport"} }, ability.ErrUnknown},
 		"more than any drive": {func(s *Settings) { s.CacheMegabytes = 1 << 40 }, ErrCache},
 	}
 	for name, test := range cases {
@@ -41,7 +46,7 @@ func TestSave(t *testing.T) {
 				saved = good
 			}
 			reopened, err := Open(path, good)
-			if err != nil || reopened.Current() != saved || store.Current() != saved {
+			if err != nil || !reflect.DeepEqual(reopened.Current(), saved) || !reflect.DeepEqual(store.Current(), saved) {
 				t.Fatalf("kept %+v, then %+v, %v", store.Current(), reopened.Current(), err)
 			}
 		})

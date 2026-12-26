@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/jsonfile"
 )
 
@@ -28,6 +29,8 @@ type Settings struct {
 	PublicAddress  string `json:"publicAddress"`
 	MaxListeners   int    `json:"maxListeners"`
 	CacheMegabytes int64  `json:"cacheMegabytes"`
+	// AbilitiesOff are switched off for every key that has no exception.
+	AbilitiesOff []ability.Ability `json:"abilitiesOff,omitempty"`
 }
 
 // Store keeps the settings in a file. It is safe for concurrent use.
@@ -65,6 +68,9 @@ func (store *Store) Save(wanted Settings) (Settings, error) {
 	}
 	if wanted.CacheMegabytes < minCacheMegabytes || wanted.CacheMegabytes > maxCacheMegabytes {
 		return Settings{}, ErrCache
+	}
+	if err := ability.Check(wanted.AbilitiesOff); err != nil {
+		return Settings{}, err
 	}
 
 	store.mutex.Lock()
