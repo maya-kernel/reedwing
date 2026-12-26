@@ -11,10 +11,8 @@ services:
     init: true
     restart: unless-stopped
     ports:
-      # Only this computer can connect. Use "4680:4680" to allow your network.
-      - "127.0.0.1:4680:4680"
-      # The admin page. Keep this one to yourself.
-      - "127.0.0.1:4681:4681"
+      # Only this computer can connect. Use "26800:26800" to allow your network.
+      - "127.0.0.1:26800:26800"
     environment:
       LAVALINK_URL: http://lavalink:2333
       # Not a secret: Lavalink has no port open outside these containers.

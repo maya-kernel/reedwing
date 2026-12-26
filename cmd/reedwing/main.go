@@ -72,24 +72,22 @@ func serve(environment environment) error {
 	}
 	defer service.Close()
 
-	public := newHTTPServer(environment.address, service.public)
-	admin := newHTTPServer(environment.adminAddress, service.admin)
+	server := &http.Server{
+		Addr:              environment.address,
+		Handler:           service.handler,
+		ReadHeaderTimeout: readHeaderTimeout,
+	}
 	stopped, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	failed := make(chan error, 2)
-	go func() { failed <- public.ListenAndServe() }()
-	go func() { failed <- admin.ListenAndServe() }()
-	slog.Info("Reedwing is ready", "version", version, "address", public.Addr, "admin", admin.Addr)
+	failed := make(chan error, 1)
+	go func() { failed <- server.ListenAndServe() }()
+	slog.Info("Reedwing is ready", "version", version, "address", server.Addr)
 
 	select {
 	case err = <-failed:
 	case <-stopped.Done():
 	}
-	return errors.Join(err, shutDown(admin), shutDown(public))
-}
-
-func newHTTPServer(address string, handler http.Handler) *http.Server {
-	return &http.Server{Addr: address, Handler: handler, ReadHeaderTimeout: readHeaderTimeout}
+	return errors.Join(err, shutDown(server))
 }
 
 func shutDown(server *http.Server) error {

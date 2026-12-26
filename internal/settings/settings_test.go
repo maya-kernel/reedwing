@@ -13,7 +13,7 @@ func TestSave(t *testing.T) {
 		want error
 	}{
 		"good":                {func(*Settings) {}, nil},
-		"home address":        {func(s *Settings) { s.PublicAddress = " http://192.168.1.20:4680/ " }, nil},
+		"home address":        {func(s *Settings) { s.PublicAddress = " http://192.168.1.20:26800/ " }, nil},
 		"no scheme":           {func(s *Settings) { s.PublicAddress = "music.example.com" }, ErrAddress},
 		"another scheme":      {func(s *Settings) { s.PublicAddress = "javascript://music.example.com" }, ErrAddress},
 		"with a path":         {func(s *Settings) { s.PublicAddress = "https://example.com/music" }, ErrAddress},

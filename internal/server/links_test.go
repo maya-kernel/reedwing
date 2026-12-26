@@ -50,13 +50,15 @@ func newFixture(t *testing.T, source audio.Source, listenerLimit int) *fixture {
 	}
 
 	fixture := &fixture{store: store, listeners: listeners.New(listenerLimit)}
-	fixture.handler = New(Options{
+	mux := http.NewServeMux()
+	AddRoutes(mux, Options{
 		Version:   "test",
 		Links:     store,
 		Listeners: fixture.listeners,
 		Finder:    recordingFinder{&fixture.places},
 		Library:   library,
 	})
+	fixture.handler = mux
 	return fixture
 }
 

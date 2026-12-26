@@ -1,5 +1,5 @@
-// Package admin is the page for the person who runs Reedwing. It has its own port, so
-// that sharing the public one never shares this.
+// Package admin is the page for the person who runs Reedwing. Everyone who can open the
+// public page can open this one too, so all its calls need the account.
 package admin
 
 import (
@@ -63,33 +63,35 @@ type admin struct {
 	wrongSignIns *throttle.Throttle
 }
 
-// New returns the handler for the admin port.
-func New(options Options) http.Handler {
+// AddRoutes serves the page at / and its calls under /admin/.
+func AddRoutes(mux *http.ServeMux, options Options) {
 	admin := &admin{
 		options:      options,
 		sessions:     newSessions(),
 		wrongSignIns: throttle.New(maxWrongSignIns, wrongSignInPeriod),
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", pages.Admin)
-	pages.AddAssets(mux)
-	mux.HandleFunc("POST /account", admin.createAccount)
-	mux.HandleFunc("POST /session", admin.signIn)
-	mux.HandleFunc("DELETE /session", admin.signOut)
-	mux.Handle("GET /state", admin.requireSession(admin.state))
-	mux.Handle("POST /links", admin.requireSession(admin.createLink))
-	mux.Handle("PATCH /links/{id}", admin.requireSession(admin.switchLink))
-	mux.Handle("DELETE /links/{id}", admin.requireSession(admin.removeLink))
-	mux.Handle("PUT /settings", admin.requireSession(admin.saveSettings))
-	mux.Handle("POST /test-song", admin.requireSession(admin.playTestSong))
-	mux.Handle("POST /update", admin.requireSession(admin.update))
 	// Refuses changes that another website asks the browser to make.
-	return http.NewCrossOriginProtection().Handler(mux)
+	protection := http.NewCrossOriginProtection()
+	handle := func(pattern string, handler http.HandlerFunc) {
+		mux.Handle(pattern, protection.Handler(handler))
+	}
+
+	handle("GET /{$}", pages.Admin)
+	handle("POST /admin/account", admin.createAccount)
+	handle("POST /admin/session", admin.signIn)
+	handle("DELETE /admin/session", admin.signOut)
+	handle("GET /admin/state", admin.requireSession(admin.state))
+	handle("POST /admin/links", admin.requireSession(admin.createLink))
+	handle("PATCH /admin/links/{id}", admin.requireSession(admin.switchLink))
+	handle("DELETE /admin/links/{id}", admin.requireSession(admin.removeLink))
+	handle("PUT /admin/settings", admin.requireSession(admin.saveSettings))
+	handle("POST /admin/test-song", admin.requireSession(admin.playTestSong))
+	handle("POST /admin/update", admin.requireSession(admin.update))
 }
 
-func (admin *admin) requireSession(next http.HandlerFunc) http.Handler {
-	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+func (admin *admin) requireSession(next http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
 		if !admin.options.Account.exists() {
 			reply.Error(writer, http.StatusUnauthorized, "no_account", "Create the account first.")
 			return
@@ -99,7 +101,7 @@ func (admin *admin) requireSession(next http.HandlerFunc) http.Handler {
 			return
 		}
 		next(writer, request)
-	})
+	}
 }
 
 type credentials struct {
@@ -121,7 +123,7 @@ func (admin *admin) createAccount(writer http.ResponseWriter, request *http.Requ
 		writeOutcome(writer, err)
 		return
 	}
-	admin.sessions.start(writer)
+	admin.sessions.start(writer, request)
 	writer.WriteHeader(http.StatusNoContent)
 }
 
@@ -152,7 +154,7 @@ func (admin *admin) signIn(writer http.ResponseWriter, request *http.Request) {
 		reply.Error(writer, http.StatusForbidden, "wrong_sign_in", "The user name or password is wrong.")
 		return
 	}
-	admin.sessions.start(writer)
+	admin.sessions.start(writer, request)
 	writer.WriteHeader(http.StatusNoContent)
 }
 

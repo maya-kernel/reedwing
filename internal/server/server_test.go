@@ -57,13 +57,15 @@ func newHandler(t *testing.T, source fakeSource) http.Handler {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(Options{
+	mux := http.NewServeMux()
+	AddRoutes(mux, Options{
 		Version:   "test",
 		Links:     store,
 		Listeners: listeners.New(5),
 		Finder:    fakeFinder{},
 		Library:   library,
 	})
+	return mux
 }
 
 func send(handler http.Handler, method, address, body string, headers map[string]string) *httptest.ResponseRecorder {

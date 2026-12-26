@@ -32,7 +32,7 @@ function start() {
   signInForm.addEventListener("submit", signIn);
   element("#sign-out").addEventListener("click", signOut);
   element("#test").addEventListener("click", playTestSong);
-  element("#update").addEventListener("click", () => change("POST", "/update"));
+  element("#update").addEventListener("click", () => change("POST", "/admin/update"));
   element("#create-key").addEventListener("click", createKey);
   element("#hide-key").addEventListener("click", hideKey);
   element("#copy-key").addEventListener("click", () => copyNewKey("#copy-key", newKey.key, "Copy key"));
@@ -53,12 +53,12 @@ async function createAccount(event) {
     showProblem(createAccountForm, "The two passwords are different.");
     return;
   }
-  await enter(createAccountForm, "/account");
+  await enter(createAccountForm, "/admin/account");
 }
 
 async function signIn(event) {
   event.preventDefault();
-  await enter(signInForm, "/session");
+  await enter(signInForm, "/admin/session");
 }
 
 async function enter(form, address) {
@@ -81,7 +81,7 @@ function showProblem(form, message) {
 }
 
 async function signOut() {
-  await change("DELETE", "/session");
+  await change("DELETE", "/admin/session");
 }
 
 // Asks for something to change, then shows how things are afterwards.
@@ -97,7 +97,7 @@ async function change(method, address, body) {
 
 async function refresh() {
   try {
-    state = await send("GET", "/state");
+    state = await send("GET", "/admin/state");
   } catch (error) {
     if (error.code === "no_account") {
       showForm(createAccountForm);
@@ -186,7 +186,7 @@ function showFigures() {
 
 async function createKey() {
   try {
-    newKey = await send("POST", "/links");
+    newKey = await send("POST", "/admin/links");
     testNotice = "";
   } catch (error) {
     testNotice = error.message;
@@ -208,7 +208,7 @@ function hideKey() {
 }
 
 // Opens the public page with the key filled in.
-const setupLink = () => `${state.settings.publicAddress}/#${newKey.key}`;
+const setupLink = () => `${state.settings.publicAddress}/configure#${newKey.key}`;
 
 async function copyNewKey(button, text, usualWords) {
   const label = element(`${button} span`);
@@ -237,7 +237,7 @@ function showLinks() {
 
 function addLinkActions(row, id) {
   const toggle = row.querySelector(".switch");
-  toggle.addEventListener("change", () => change("PATCH", `/links/${id}`, { isOn: toggle.checked }));
+  toggle.addEventListener("change", () => change("PATCH", `/admin/links/${id}`, { isOn: toggle.checked }));
   row.querySelector(".danger").addEventListener("click", () => askToRemove(id));
 }
 
@@ -247,7 +247,7 @@ function askToRemove(id) {
   dialog.querySelector("h2").textContent = `Remove ${name}?`;
   // The dialog closes by itself. Its close event would come late in a tab that has
   // just been left.
-  dialog.querySelector(".danger").onclick = () => change("DELETE", `/links/${id}`);
+  dialog.querySelector(".danger").onclick = () => change("DELETE", `/admin/links/${id}`);
   dialog.showModal();
 }
 
@@ -282,7 +282,7 @@ async function saveSettings() {
   const { publicAddress, maxListeners, cacheGigabytes } = settingsForm.elements;
   const note = element("#settings-note");
   try {
-    state.settings = await send("PUT", "/settings", {
+    state.settings = await send("PUT", "/admin/settings", {
       body: {
         publicAddress: publicAddress.value,
         maxListeners: Math.trunc(Number(maxListeners.value)),
@@ -305,7 +305,7 @@ async function playTestSong() {
   button.disabled = true;
   label.textContent = "Trying a song…";
   try {
-    testNotice = testResult(await send("POST", "/test-song"));
+    testNotice = testResult(await send("POST", "/admin/test-song"));
   } catch (error) {
     testNotice = error.message;
   }

@@ -40,23 +40,20 @@ type server struct {
 	options Options
 }
 
-// New returns the handler for every address the public can use.
-func New(options Options) http.Handler {
+// AddRoutes serves what players use, and the page where people make their link.
+func AddRoutes(mux *http.ServeMux, options Options) {
 	server := &server{options: options}
 
-	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", server.health)
 	mux.HandleFunc("GET /manifest", server.manifest)
 	mux.Handle("POST /v1/match", server.requireLink(server.match))
 	mux.Handle("POST /v1/prepare/{id}", server.requireLink(server.prepare))
 	mux.Handle("GET /v1/stream/{id}", server.requireLink(server.stream))
 
-	mux.HandleFunc("GET /{$}", pages.Public)
+	mux.HandleFunc("GET /configure", pages.Public)
 	mux.HandleFunc("GET /{key}/manifest.json", server.openLink)
 	mux.Handle("GET /links/mine", server.requireLink(server.showLink))
 	mux.Handle("PUT /links/mine", server.requireLink(server.updateLink))
-	pages.AddAssets(mux)
-	return mux
 }
 
 func (server *server) health(writer http.ResponseWriter, _ *http.Request) {

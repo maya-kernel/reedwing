@@ -69,7 +69,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	settingStore, err := settings.Open(filepath.Join(folder, "settings.json"), settings.Settings{
-		PublicAddress: "http://127.0.0.1:4680", MaxListeners: 5, CacheMegabytes: 2048,
+		PublicAddress: "http://127.0.0.1:26800", MaxListeners: 5, CacheMegabytes: 2048,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -85,12 +85,14 @@ func newFixture(t *testing.T) *fixture {
 		Account: account, Links: linkStore, Listeners: listeners.New(5), Library: library,
 		Settings: settingStore, Checkup: fakeCheckup{}, Updater: updater,
 	}
-	return &fixture{options: options, handler: New(options), updater: updater}
+	mux := http.NewServeMux()
+	AddRoutes(mux, options)
+	return &fixture{options: options, handler: mux, updater: updater}
 }
 
 func (fixture *fixture) send(method, address, body string, headers map[string]string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(method, address, strings.NewReader(body))
-	request.Host = "127.0.0.1:4681"
+	request.Host = "127.0.0.1:26800"
 	if host := headers["Host"]; host != "" {
 		request.Host = host
 	}
@@ -108,7 +110,7 @@ func (fixture *fixture) send(method, address, body string, headers map[string]st
 // signIn creates the account, which signs in as well.
 func (fixture *fixture) signIn(t *testing.T) {
 	t.Helper()
-	reply := fixture.send(http.MethodPost, "/account", rightDetails, nil)
+	reply := fixture.send(http.MethodPost, "/admin/account", rightDetails, nil)
 	cookies := reply.Result().Cookies()
 	if reply.Code != http.StatusNoContent || len(cookies) != 1 {
 		t.Fatalf("answered %d with %d cookies", reply.Code, len(cookies))
@@ -118,13 +120,13 @@ func (fixture *fixture) signIn(t *testing.T) {
 
 func TestEveryCallNeedsASession(t *testing.T) {
 	calls := map[string]string{
-		"/state":           http.MethodGet,
-		"/links/any":       http.MethodDelete,
-		"/links":           http.MethodPost,
-		"/settings":        http.MethodPut,
-		"/test-song":       http.MethodPost,
-		"/update":          http.MethodPost,
-		"/links/any?again": http.MethodPatch,
+		"/admin/state":           http.MethodGet,
+		"/admin/links/any":       http.MethodDelete,
+		"/admin/links":           http.MethodPost,
+		"/admin/settings":        http.MethodPut,
+		"/admin/test-song":       http.MethodPost,
+		"/admin/update":          http.MethodPost,
+		"/admin/links/any?again": http.MethodPatch,
 	}
 	for name, cookie := range map[string]*http.Cookie{
 		"no cookie": nil, "a made-up cookie": {Name: cookieName, Value: "guess"}, "an empty one": {Name: cookieName},
@@ -142,39 +144,39 @@ func TestEveryCallNeedsASession(t *testing.T) {
 
 func TestTheFirstVisitCreatesTheAccount(t *testing.T) {
 	fixture := newFixture(t)
-	if reply := fixture.send(http.MethodGet, "/state", "", nil); !strings.Contains(reply.Body.String(), "no_account") {
+	if reply := fixture.send(http.MethodGet, "/admin/state", "", nil); !strings.Contains(reply.Body.String(), "no_account") {
 		t.Fatalf("answered %s", reply.Body)
 	}
-	if reply := fixture.send(http.MethodPost, "/session", `{}`, nil); reply.Code != http.StatusForbidden {
+	if reply := fixture.send(http.MethodPost, "/admin/session", `{}`, nil); reply.Code != http.StatusForbidden {
 		t.Fatalf("signing in without an account answered %d", reply.Code)
 	}
 	for _, refused := range []string{
 		`{}`, `{"userName":" ","password":"long enough"}`, `{"userName":"Host","password":"2 short"}`,
 	} {
-		if reply := fixture.send(http.MethodPost, "/account", refused, nil); reply.Code != http.StatusBadRequest {
+		if reply := fixture.send(http.MethodPost, "/admin/account", refused, nil); reply.Code != http.StatusBadRequest {
 			t.Fatalf("%s answered %d", refused, reply.Code)
 		}
 	}
 
 	fixture.signIn(t)
-	if reply := fixture.send(http.MethodGet, "/state", "", nil); reply.Code != http.StatusOK {
+	if reply := fixture.send(http.MethodGet, "/admin/state", "", nil); reply.Code != http.StatusOK {
 		t.Fatalf("with the new account, answered %d", reply.Code)
 	}
 	other := `{"userName":"Other","password":"another password"}`
-	if reply := fixture.send(http.MethodPost, "/account", other, nil); reply.Code != http.StatusConflict {
+	if reply := fixture.send(http.MethodPost, "/admin/account", other, nil); reply.Code != http.StatusConflict {
 		t.Fatalf("a second account answered %d", reply.Code)
 	}
 }
 
 func TestOnlyADirectAddressCreatesTheAccount(t *testing.T) {
 	for host, want := range map[string]int{
-		"localhost:4681":    http.StatusNoContent,
-		"[::1]:4681":        http.StatusNoContent,
+		"localhost:26800":   http.StatusNoContent,
+		"[::1]:26800":       http.StatusNoContent,
 		"192.168.1.20":      http.StatusNoContent,
-		"example.org:4681":  http.StatusForbidden,
+		"example.org:26800": http.StatusForbidden,
 		"localhost.example": http.StatusForbidden,
 	} {
-		reply := newFixture(t).send(http.MethodPost, "/account", rightDetails, map[string]string{"Host": host})
+		reply := newFixture(t).send(http.MethodPost, "/admin/account", rightDetails, map[string]string{"Host": host})
 		if reply.Code != want {
 			t.Errorf("%s answered %d", host, reply.Code)
 		}
@@ -207,8 +209,8 @@ func TestSignInAndOut(t *testing.T) {
 	if !fixture.cookie.HttpOnly || fixture.cookie.SameSite != http.SameSiteStrictMode {
 		t.Fatalf("the cookie is too open: %v", fixture.cookie)
 	}
-	fixture.send(http.MethodDelete, "/session", "", nil)
-	if reply := fixture.send(http.MethodGet, "/state", "", nil); reply.Code != http.StatusUnauthorized {
+	fixture.send(http.MethodDelete, "/admin/session", "", nil)
+	if reply := fixture.send(http.MethodGet, "/admin/state", "", nil); reply.Code != http.StatusUnauthorized {
 		t.Fatalf("signed out, answered %d", reply.Code)
 	}
 
@@ -216,12 +218,12 @@ func TestSignInAndOut(t *testing.T) {
 		`{}`, `{"userName":"Host"}`, `{"userName":"Host","password":"A test password"}`,
 		`{"userName":"Other","password":"a test password"}`,
 	} {
-		reply := fixture.send(http.MethodPost, "/session", wrong, nil)
+		reply := fixture.send(http.MethodPost, "/admin/session", wrong, nil)
 		if reply.Code != http.StatusForbidden || len(reply.Result().Cookies()) != 0 {
 			t.Fatalf("%s answered %d", wrong, reply.Code)
 		}
 	}
-	reply := fixture.send(http.MethodPost, "/session", rightDetails, nil)
+	reply := fixture.send(http.MethodPost, "/admin/session", rightDetails, nil)
 	if reply.Code != http.StatusNoContent || len(reply.Result().Cookies()) != 1 {
 		t.Fatalf("answered %d", reply.Code)
 	}
@@ -233,7 +235,7 @@ func TestGuessingThePasswordIsSlowedDown(t *testing.T) {
 	statuses := make(chan int, 2*maxWrongSignIns)
 	for range cap(statuses) {
 		go func() {
-			statuses <- fixture.send(http.MethodPost, "/session", `{"userName":"Host","password":"wrong"}`, nil).Code
+			statuses <- fixture.send(http.MethodPost, "/admin/session", `{"userName":"Host","password":"wrong"}`, nil).Code
 		}()
 	}
 	looked := 0
@@ -245,7 +247,7 @@ func TestGuessingThePasswordIsSlowedDown(t *testing.T) {
 	if looked != maxWrongSignIns {
 		t.Fatalf("looked at %d guesses", looked)
 	}
-	if reply := fixture.send(http.MethodPost, "/session", rightDetails, nil); reply.Code != http.StatusTooManyRequests {
+	if reply := fixture.send(http.MethodPost, "/admin/session", rightDetails, nil); reply.Code != http.StatusTooManyRequests {
 		t.Fatalf("answered %d", reply.Code)
 	}
 }
@@ -258,7 +260,7 @@ func TestOtherWebsitesCannotChangeAnything(t *testing.T) {
 		{"Sec-Fetch-Site": "same-site"},
 		{"Origin": "https://example.org"},
 	} {
-		if reply := fixture.send(http.MethodPost, "/update", "", headers); reply.Code != http.StatusForbidden {
+		if reply := fixture.send(http.MethodPost, "/admin/update", "", headers); reply.Code != http.StatusForbidden {
 			t.Errorf("%v answered %d", headers, reply.Code)
 		}
 	}
@@ -270,7 +272,7 @@ func TestOtherWebsitesCannotChangeAnything(t *testing.T) {
 func TestStateHoldsNoKeys(t *testing.T) {
 	fixture := newFixture(t)
 	fixture.signIn(t)
-	reply := fixture.send(http.MethodGet, "/state", "", nil).Body.String()
+	reply := fixture.send(http.MethodGet, "/admin/state", "", nil).Body.String()
 	if strings.Contains(strings.ToLower(reply), "hash") || strings.Contains(reply, linkKey) {
 		t.Fatalf("answered %s", reply)
 	}
@@ -282,10 +284,10 @@ func TestStateHoldsNoKeys(t *testing.T) {
 func TestSwitchingOffAndRemovingALink(t *testing.T) {
 	for name, stop := range map[string]func(*fixture, string) *httptest.ResponseRecorder{
 		"switch off": func(fixture *fixture, id string) *httptest.ResponseRecorder {
-			return fixture.send(http.MethodPatch, "/links/"+id, `{"isOn":false}`, nil)
+			return fixture.send(http.MethodPatch, "/admin/links/"+id, `{"isOn":false}`, nil)
 		},
 		"remove": func(fixture *fixture, id string) *httptest.ResponseRecorder {
-			return fixture.send(http.MethodDelete, "/links/"+id, "", nil)
+			return fixture.send(http.MethodDelete, "/admin/links/"+id, "", nil)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -315,7 +317,7 @@ func TestANewKeyIsShownOnce(t *testing.T) {
 	fixture := newFixture(t)
 	fixture.signIn(t)
 	var created struct{ ID, Key string }
-	reply := fixture.send(http.MethodPost, "/links", "", nil)
+	reply := fixture.send(http.MethodPost, "/admin/links", "", nil)
 	if err := json.Unmarshal(reply.Body.Bytes(), &created); err != nil || reply.Code != http.StatusCreated {
 		t.Fatalf("answered %d %s", reply.Code, reply.Body)
 	}
@@ -323,7 +325,7 @@ func TestANewKeyIsShownOnce(t *testing.T) {
 	if link, err := fixture.options.Links.Find(created.Key); err != nil || link.ID != created.ID {
 		t.Fatalf("found %+v, %v", link, err)
 	}
-	if state := fixture.send(http.MethodGet, "/state", "", nil).Body.String(); strings.Contains(state, created.Key) {
+	if state := fixture.send(http.MethodGet, "/admin/state", "", nil).Body.String(); strings.Contains(state, created.Key) {
 		t.Fatal("the key can be read again")
 	}
 }
@@ -332,7 +334,7 @@ func TestSettingsApplyAtOnce(t *testing.T) {
 	fixture := newFixture(t)
 	fixture.signIn(t)
 	body := `{"publicAddress":"https://music.example.com/","maxListeners":1,"cacheMegabytes":500}`
-	reply := fixture.send(http.MethodPut, "/settings", body, nil)
+	reply := fixture.send(http.MethodPut, "/admin/settings", body, nil)
 	if reply.Code != http.StatusOK || !strings.Contains(reply.Body.String(), `"https://music.example.com"`) {
 		t.Fatalf("answered %d %s", reply.Code, reply.Body)
 	}
@@ -342,7 +344,17 @@ func TestSettingsApplyAtOnce(t *testing.T) {
 	if _, _, isAllowed := fixture.options.Listeners.Start(t.Context(), "two"); isAllowed {
 		t.Fatal("the new limit isn't used")
 	}
-	if reply := fixture.send(http.MethodPut, "/settings", `{"maxListeners":0}`, nil); reply.Code != http.StatusBadRequest {
+	if reply := fixture.send(http.MethodPut, "/admin/settings", `{"maxListeners":0}`, nil); reply.Code != http.StatusBadRequest {
 		t.Fatalf("no listeners answered %d", reply.Code)
+	}
+}
+
+func TestTheSessionStaysOnHTTPSWhenAProxyUsesIt(t *testing.T) {
+	for scheme, want := range map[string]bool{"": false, "http": false, "https": true} {
+		reply := newFixture(t).send(http.MethodPost, "/admin/account", rightDetails, map[string]string{"X-Forwarded-Proto": scheme})
+		cookies := reply.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Secure != want {
+			t.Errorf("%q gave %v", scheme, cookies)
+		}
 	}
 }

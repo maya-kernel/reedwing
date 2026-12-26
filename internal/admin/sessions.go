@@ -22,7 +22,7 @@ func newSessions() *sessions {
 	return &sessions{endings: map[string]time.Time{}}
 }
 
-func (sessions *sessions) start(writer http.ResponseWriter) {
+func (sessions *sessions) start(writer http.ResponseWriter, request *http.Request) {
 	session := rand.Text()
 	sessions.mutex.Lock()
 	defer sessions.mutex.Unlock()
@@ -33,7 +33,7 @@ func (sessions *sessions) start(writer http.ResponseWriter) {
 		}
 	}
 	sessions.endings[session] = time.Now().Add(sessionLifetime)
-	setCookie(writer, session, int(sessionLifetime.Seconds()))
+	setCookie(writer, request, session, int(sessionLifetime.Seconds()))
 }
 
 func (sessions *sessions) isSignedIn(request *http.Request) bool {
@@ -53,18 +53,18 @@ func (sessions *sessions) end(writer http.ResponseWriter, request *http.Request)
 		delete(sessions.endings, cookie.Value)
 		sessions.mutex.Unlock()
 	}
-	setCookie(writer, "", -1)
+	setCookie(writer, request, "", -1)
 }
 
-// setCookie leaves out Secure: the page is opened over plain HTTP on the computer
-// Reedwing runs on.
-func setCookie(writer http.ResponseWriter, value string, maxAge int) {
+func setCookie(writer http.ResponseWriter, request *http.Request, value string, maxAge int) {
 	http.SetCookie(writer, &http.Cookie{
 		Name:     cookieName,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
+		// Reedwing itself only speaks plain HTTP. A reverse proxy says when it used HTTPS.
+		Secure:   request.Header.Get("X-Forwarded-Proto") == "https",
 		SameSite: http.SameSiteStrictMode,
 	})
 }

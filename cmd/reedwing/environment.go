@@ -15,7 +15,6 @@ const minKeyLength = 16
 // environment is what is set outside Reedwing, before it starts.
 type environment struct {
 	address          string
-	adminAddress     string
 	publicAddress    string
 	dataFolder       string
 	cacheMegabytes   int64
@@ -31,9 +30,8 @@ func readEnvironment() (environment, error) {
 		return environment{}, errors.New("REEDWING_CACHE_MB must be a whole number above 0")
 	}
 	return environment{
-		address:          variable("REEDWING_ADDRESS", "127.0.0.1:4680"),
-		adminAddress:     variable("REEDWING_ADMIN_ADDRESS", "127.0.0.1:4681"),
-		publicAddress:    variable("REEDWING_PUBLIC_ADDRESS", "http://127.0.0.1:4680"),
+		address:          variable("REEDWING_ADDRESS", "127.0.0.1:26800"),
+		publicAddress:    variable("REEDWING_PUBLIC_ADDRESS", "http://127.0.0.1:26800"),
 		dataFolder:       variable("REEDWING_DATA", "data"),
 		cacheMegabytes:   megabytes,
 		lavalinkURL:      strings.TrimRight(variable("LAVALINK_URL", "http://127.0.0.1:2333"), "/"),

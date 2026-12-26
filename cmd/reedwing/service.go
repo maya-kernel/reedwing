@@ -11,6 +11,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/server"
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
@@ -23,8 +24,7 @@ const (
 
 // service is Reedwing with all its parts connected.
 type service struct {
-	public  http.Handler
-	admin   http.Handler
+	handler http.Handler
 	library *audio.Library
 	updater *ytdlp.Updater
 }
@@ -71,26 +71,25 @@ func openService(environment environment) (*service, error) {
 	}
 
 	listening := listeners.New(settingStore.Current().MaxListeners)
-	return &service{
-		public: server.New(server.Options{
-			Version:   version,
-			Links:     linkStore,
-			Listeners: listening,
-			Finder:    finder.New(catalogues, program),
-			Library:   library,
-		}),
-		admin: admin.New(admin.Options{
-			Account:   account,
-			Links:     linkStore,
-			Listeners: listening,
-			Library:   library,
-			Settings:  settingStore,
-			Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best()),
-			Updater:   updater,
-		}),
-		library: library,
-		updater: updater,
-	}, nil
+	mux := http.NewServeMux()
+	server.AddRoutes(mux, server.Options{
+		Version:   version,
+		Links:     linkStore,
+		Listeners: listening,
+		Finder:    finder.New(catalogues, program),
+		Library:   library,
+	})
+	admin.AddRoutes(mux, admin.Options{
+		Account:   account,
+		Links:     linkStore,
+		Listeners: listening,
+		Library:   library,
+		Settings:  settingStore,
+		Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best()),
+		Updater:   updater,
+	})
+	pages.AddAssets(mux)
+	return &service{handler: mux, library: library, updater: updater}, nil
 }
 
 // Close stops what is still loading.
