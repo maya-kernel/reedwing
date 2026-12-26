@@ -84,25 +84,41 @@ docker compose exec reedwing reedwing key
 
 ## Share it
 
-Reedwing only answers the computer it runs on. To let other people and devices in:
+Reedwing only answers the computer it runs on. Pick how to let other people and devices in,
+then make an API key for each person and send them its setup link, which opens the page with
+the key filled in.
 
-1. Create your account first, with a password nobody can guess. Everyone you let in can
-   open the sign-in page too.
+**From anywhere, at your own domain.** Open **Outside access** on the admin page, choose one
+and follow its steps:
+
+| Way in | What it needs |
+| --- | --- |
+| Cloudflare Tunnel | A domain on Cloudflare. Reedwing runs the tunnel itself, and your router stays as it is |
+| My own reverse proxy | Caddy or Nginx, with ports 80 and 443 forwarded on your router |
+
+At the end, Reedwing calls itself through the internet to make sure your domain really leads
+to it. Setup links then use your domain by themselves.
+
+**In your home network only.**
+
+1. Choose a password nobody can guess. Everyone in your network can open the sign-in page too.
 2. In `compose.yml`, change `"127.0.0.1:26800:26800"` to `"26800:26800"` and run
    `docker compose up -d`.
 3. On the admin page, set **Address people use** to what they can open, such as
-   `http://192.168.1.20:26800` in your home network.
-4. Make an API key for each person and send them its setup link, which opens the page with
-   the key filled in.
+   `http://192.168.1.20:26800`.
+
+> [!NOTE]
+> The admin page only opens at home: at `localhost` or your computer's address in your
+> network. At your domain there is only the page for making links and what players need.
 
 Everyone picks their own sound quality, music languages and what their player gets, and can
-change that later by opening their link in a browser. Switch a key off or remove it on the admin page, and its
-music stops at once.
+change that later by opening their link in a browser. Switch a key off or remove it on the
+admin page, and its music stops at once.
 
 > [!WARNING]
-> Outside your home network, API keys and your password must not travel unprotected. Put
-> port 26800 behind a reverse proxy with HTTPS, or use a private network such as a VPN.
-> Many listeners also make it more likely that YouTube blocks your connection for a while.
+> Never forward port 26800 itself on your router: API keys would travel unprotected. Cloudflare
+> may limit a tunnel that streams a lot of audio. Many listeners also make it more likely that
+> YouTube blocks your connection for a while.
 
 ## Update it
 
@@ -119,7 +135,7 @@ These are on the admin page and work at once:
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| Address people use | `http://127.0.0.1:26800` | Where setup links lead |
+| Address people use | `http://127.0.0.1:26800` | Where setup links lead while you use no domain |
 | People listening at once | 5 | Someone counts until five minutes after their last song has loaded |
 | Space for temporary songs | 2 GB | The songs unused for longest are deleted first |
 | What people can use | Everything | Switch off search, radio, downloads and more for all keys |
@@ -161,7 +177,7 @@ One is enough, and both together cover the most songs.
   your cookies.
 
 Cookies stop working after a while, and the admin page tells you when to add new ones. You can
-only add them at `localhost` or over HTTPS, because they are as good as a password.
+only add them at `localhost`, because they are as good as a password.
 
 The account is only used when a song doesn't play without it. The sign-ins are kept in
 Reedwing's own files on your computer, never shown again, and gone when you press
@@ -257,6 +273,6 @@ everything besides playing a song is optional.
 ## License
 
 Reedwing's own code is under the [MIT license](LICENSE). Lavalink, its YouTube plugin,
-yt-dlp, Deno, yt-cipher and hifi-api are separate projects with their own terms.
+yt-dlp, Deno, yt-cipher, hifi-api and cloudflared are separate projects with their own terms.
 
 There is no warranty. The people who make Reedwing are not liable for how it is used.
