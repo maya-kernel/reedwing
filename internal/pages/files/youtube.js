@@ -8,20 +8,19 @@ const cookieFile = element("#cookie-file");
 
 let state;
 let loginProblem = "";
-// The code shows by itself only after it was asked for here.
+// Opens the code once when it was asked for here. After that the dialog can be closed.
 let isCodeWanted = false;
 
 // change sends something and shows how things are afterwards; refresh only shows.
 export function listenToYouTube(change, refresh) {
   element("#login .sign-in").addEventListener("click", async () => {
-    isCodeWanted = true;
-    if (!state.login.code) await getCode(refresh);
-    showYouTube(state);
+    if (!state.login.code) await getCode();
+    isCodeWanted = !loginProblem;
+    await refresh();
   });
   element("#login .danger").addEventListener("click", () => change("DELETE", "/admin/youtube/lavalink"));
   element("#cancel-code").addEventListener("click", () => change("DELETE", "/admin/youtube/lavalink"));
   element("#copy-code").addEventListener("click", copyCode);
-  codeDialog.addEventListener("close", () => (isCodeWanted = false));
 
   element("#cookies .sign-in").addEventListener("click", openCookies);
   element("#cookies .danger").addEventListener("click", () => change("DELETE", "/admin/youtube/cookies"));
@@ -32,14 +31,13 @@ export function listenToYouTube(change, refresh) {
   });
 }
 
-async function getCode(refresh) {
+async function getCode() {
   loginProblem = "";
   try {
     await whileBusy(element("#login .sign-in"), () => send("POST", "/admin/youtube/lavalink"));
   } catch (error) {
     loginProblem = error.message;
   }
-  await refresh();
 }
 
 export function showYouTube(newState) {
@@ -71,14 +69,15 @@ function statusOf({ isSignedIn, isRefused, code }) {
 }
 
 function showCode(code) {
-  if (!code || !isCodeWanted) {
-    if (codeDialog.open) codeDialog.close();
+  if (!code) {
+    codeDialog.close();
     return;
   }
   element("#code-text").textContent = code.text;
   for (const link of document.querySelectorAll(".code-page")) link.href = code.address;
   element("#enter-code p .code-page").textContent = code.address.replace(/^https:\/\/(www\.)?/, "");
-  if (!codeDialog.open) codeDialog.showModal();
+  if (isCodeWanted && !codeDialog.open) codeDialog.showModal();
+  isCodeWanted = false;
 }
 
 async function copyCode() {
