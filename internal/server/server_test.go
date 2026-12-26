@@ -12,6 +12,9 @@ import (
 	"testing"
 
 	"github.com/maya-kernel/reedwing/internal/audio"
+	"github.com/maya-kernel/reedwing/internal/links"
+	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/song"
 )
 
@@ -24,7 +27,7 @@ var songBytes = append([]byte("\x00\x00\x00\x18ftypmp42"), bytes.Repeat([]byte("
 
 type fakeFinder struct{}
 
-func (fakeFinder) Find(context.Context, song.Query) ([]song.Candidate, error) {
+func (fakeFinder) Find(context.Context, song.Query, song.Places) ([]song.Candidate, error) {
 	return []song.Candidate{{ID: knownID, Title: "Song", Artist: "Singer", DurationMs: 1000, Source: "youtube"}}, nil
 }
 
@@ -44,12 +47,23 @@ func newHandler(t *testing.T, source fakeSource) http.Handler {
 		MaxBytes: 1 << 30,
 		Quick:    source,
 		Better:   source,
+		Small:    source,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(library.Close)
-	return New(Options{Version: "test", Key: key, Finder: fakeFinder{}, Library: library})
+	store, err := links.Open(filepath.Join(t.TempDir(), "links.json"), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(Options{
+		Version:   "test",
+		Links:     store,
+		Listeners: listeners.New(5),
+		Finder:    fakeFinder{},
+		Library:   library,
+	})
 }
 
 func send(handler http.Handler, method, address, body string, headers map[string]string) *httptest.ResponseRecorder {
@@ -68,6 +82,7 @@ func TestEveryPrivateCallNeedsTheKey(t *testing.T) {
 		"/v1/match":              http.MethodPost,
 		"/v1/prepare/" + knownID: http.MethodPost,
 		"/v1/stream/" + knownID:  http.MethodGet,
+		"/links/mine":            http.MethodGet,
 	}
 	for address, method := range calls {
 		for _, authorization := range []string{"", "Bearer ", "Bearer wrong", key} {
@@ -95,7 +110,7 @@ func TestMatch(t *testing.T) {
 		"a song":    {`{"title":"Song","artists":["Singer"]}`, http.StatusOK},
 		"no title":  {`{"artists":["Singer"]}`, http.StatusBadRequest},
 		"not JSON":  {`title=Song`, http.StatusBadRequest},
-		"too large": {`{"title":"` + strings.Repeat("a", maxRequestBytes) + `"}`, http.StatusBadRequest},
+		"too large": {`{"title":"` + strings.Repeat("a", reply.MaxRequestBytes) + `"}`, http.StatusBadRequest},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {

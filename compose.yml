@@ -13,10 +13,13 @@ services:
     ports:
       # Only this computer can connect. Use "4680:4680" to allow your network.
       - "127.0.0.1:4680:4680"
+      # The admin page. Keep this one to yourself.
+      - "127.0.0.1:4681:4681"
     environment:
       LAVALINK_URL: http://lavalink:2333
       # Not a secret: Lavalink has no port open outside these containers.
       LAVALINK_PASSWORD: reedwing-internal
+      CIPHER_URL: http://cipher:8001
       REEDWING_CACHE_MB: ${REEDWING_CACHE_MB:-2048}
     volumes:
       - data:/data

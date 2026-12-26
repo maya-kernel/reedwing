@@ -3,9 +3,6 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -13,52 +10,67 @@ import (
 	"time"
 
 	"github.com/maya-kernel/reedwing/internal/audio"
+	"github.com/maya-kernel/reedwing/internal/links"
+	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/pages"
+	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/song"
+	"github.com/maya-kernel/reedwing/internal/throttle"
 )
 
 const (
 	contractVersion = 1
-	maxRequestBytes = 16 << 10
 	matchTimeout    = 12 * time.Second
+
+	maxWrongCodes   = 20
+	wrongCodePeriod = time.Minute
 )
 
 // Finder looks for songs.
 type Finder interface {
-	Find(ctx context.Context, query song.Query) ([]song.Candidate, error)
+	Find(ctx context.Context, query song.Query, places song.Places) ([]song.Candidate, error)
 }
 
 // Options configures the server.
 type Options struct {
-	Version string
-	Key     string
-	Finder  Finder
-	Library *audio.Library
+	Version   string
+	Links     *links.Store
+	Listeners *listeners.Listeners
+	Finder    Finder
+	Library   *audio.Library
 }
 
 type server struct {
-	options Options
-	keyHash [sha256.Size]byte
+	options    Options
+	wrongCodes *throttle.Throttle
 }
 
-// New returns the handler for every address Reedwing answers.
+// New returns the handler for every address the public can use.
 func New(options Options) http.Handler {
-	server := &server{options: options, keyHash: sha256.Sum256([]byte(options.Key))}
+	server := &server{options: options, wrongCodes: throttle.New(maxWrongCodes, wrongCodePeriod)}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", server.health)
 	mux.HandleFunc("GET /manifest", server.manifest)
-	mux.Handle("POST /v1/match", server.requireKey(server.match))
-	mux.Handle("POST /v1/prepare/{id}", server.requireKey(server.prepare))
-	mux.Handle("GET /v1/stream/{id}", server.requireKey(server.stream))
+	mux.Handle("POST /v1/match", server.requireLink(server.match))
+	mux.Handle("POST /v1/prepare/{id}", server.requireLink(server.prepare))
+	mux.Handle("GET /v1/stream/{id}", server.requireLink(server.stream))
+
+	mux.HandleFunc("GET /{$}", pages.Public)
+	mux.HandleFunc("GET /{key}/manifest.json", server.openLink)
+	mux.HandleFunc("POST /links", server.createLink)
+	mux.Handle("GET /links/mine", server.requireLink(server.showLink))
+	mux.Handle("PUT /links/mine", server.requireLink(server.updateLink))
+	pages.AddAssets(mux)
 	return mux
 }
 
 func (server *server) health(writer http.ResponseWriter, _ *http.Request) {
-	writeJSON(writer, http.StatusOK, map[string]bool{"ok": true})
+	reply.JSON(writer, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (server *server) manifest(writer http.ResponseWriter, _ *http.Request) {
-	writeJSON(writer, http.StatusOK, map[string]any{
+	reply.JSON(writer, http.StatusOK, map[string]any{
 		"id":           "reedwing",
 		"name":         "Reedwing",
 		"version":      server.options.Version,
@@ -67,51 +79,58 @@ func (server *server) manifest(writer http.ResponseWriter, _ *http.Request) {
 	})
 }
 
-func (server *server) match(writer http.ResponseWriter, request *http.Request) {
+func (server *server) match(writer http.ResponseWriter, request *http.Request, link links.Link) {
 	var query song.Query
-	body := http.MaxBytesReader(writer, request.Body, maxRequestBytes)
-	if err := json.NewDecoder(body).Decode(&query); err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_body", "The request must be a JSON object describing a song.")
+	if !reply.Read(writer, request, &query) {
 		return
 	}
 	if err := query.Validate(); err != nil {
-		writeError(writer, http.StatusBadRequest, "invalid_song", err.Error())
+		reply.Error(writer, http.StatusBadRequest, "invalid_song", err.Error())
 		return
 	}
 
+	server.markUsed(link)
 	ctx, cancel := context.WithTimeout(request.Context(), matchTimeout)
 	defer cancel()
-	candidates, err := server.options.Finder.Find(ctx, query)
+	candidates, err := server.options.Finder.Find(ctx, query, link.Choices.Places)
 	if err != nil {
 		slog.Warn("could not search", "error", err)
-		writeError(writer, http.StatusBadGateway, "search_failed", "The search isn't working right now.")
+		reply.Error(writer, http.StatusBadGateway, "search_failed", "The search isn't working right now.")
 		return
 	}
-	writeJSON(writer, http.StatusOK, map[string]any{"candidates": candidates})
+	reply.JSON(writer, http.StatusOK, map[string]any{"candidates": candidates})
 }
 
-func (server *server) prepare(writer http.ResponseWriter, request *http.Request) {
+func (server *server) prepare(writer http.ResponseWriter, request *http.Request, link links.Link) {
 	videoID, isValid := song.VideoFromID(request.PathValue("id"))
 	if !isValid {
 		writeUnknownSong(writer)
 		return
 	}
-	if err := server.options.Library.Prepare(videoID); err != nil {
+	if err := server.options.Library.Prepare(videoID, link.Choices.Sound); err != nil {
 		writePlaybackError(writer, err)
 		return
 	}
 	writer.WriteHeader(http.StatusAccepted)
 }
 
-func (server *server) stream(writer http.ResponseWriter, request *http.Request) {
+func (server *server) stream(writer http.ResponseWriter, request *http.Request, link links.Link) {
 	videoID, isValid := song.VideoFromID(request.PathValue("id"))
 	if !isValid {
 		writeUnknownSong(writer)
 		return
 	}
 
-	stream, err := server.options.Library.Play(request.Context(), videoID)
-	if request.Context().Err() != nil && err != nil {
+	ctx, done, isAllowed := server.options.Listeners.Start(request.Context(), link.ID)
+	if !isAllowed {
+		writeBusy(writer, "Too many people are listening right now. Try again later.")
+		return
+	}
+	defer done()
+
+	server.markUsed(link)
+	stream, err := server.options.Library.Play(ctx, videoID, link.Choices.Sound)
+	if ctx.Err() != nil && err != nil {
 		return
 	}
 	if err != nil {
@@ -127,46 +146,49 @@ func (server *server) stream(writer http.ResponseWriter, request *http.Request) 
 	http.ServeContent(writer, request, "", time.Time{}, stream)
 }
 
-// requireKey accepts the key as a header, or in the address for media players
+func (server *server) markUsed(link links.Link) {
+	if err := server.options.Links.MarkUsed(link); err != nil {
+		slog.Warn("could not note that a link was used", "error", err)
+	}
+}
+
+type linkHandler func(writer http.ResponseWriter, request *http.Request, link links.Link)
+
+// requireLink accepts the link's key as a header, or in the address for media players
 // that can't send headers.
-func (server *server) requireKey(next http.HandlerFunc) http.Handler {
+func (server *server) requireLink(next linkHandler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
 		key, isBearer := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
 		if !isBearer {
 			key = request.URL.Query().Get("access_token")
 		}
 
-		given := sha256.Sum256([]byte(key))
-		if subtle.ConstantTimeCompare(given[:], server.keyHash[:]) != 1 {
-			writeError(writer, http.StatusUnauthorized, "unauthorized", "The key is missing or wrong.")
+		link, err := server.options.Links.Find(key)
+		if err != nil {
+			writeUnauthorized(writer)
 			return
 		}
-		next(writer, request)
+		next(writer, request, link)
 	})
 }
 
 func writePlaybackError(writer http.ResponseWriter, err error) {
 	if errors.Is(err, audio.ErrBusy) {
-		writer.Header().Set("Retry-After", "5")
-		writeError(writer, http.StatusServiceUnavailable, "busy", "Too many songs are loading. Try again shortly.")
+		writeBusy(writer, "Too many songs are loading. Try again shortly.")
 		return
 	}
-	writeError(writer, http.StatusBadGateway, "playback_failed", "This song can't be played right now.")
+	reply.Error(writer, http.StatusBadGateway, "playback_failed", "This song can't be played right now.")
 }
 
 func writeUnknownSong(writer http.ResponseWriter) {
-	writeError(writer, http.StatusNotFound, "not_found", "There is no song with this id.")
+	reply.Error(writer, http.StatusNotFound, "not_found", "There is no song with this id.")
 }
 
-func writeError(writer http.ResponseWriter, status int, code, message string) {
-	writeJSON(writer, status, map[string]string{"code": code, "message": message})
+func writeUnauthorized(writer http.ResponseWriter) {
+	reply.Error(writer, http.StatusUnauthorized, "unauthorized", "The key is missing or wrong.")
 }
 
-func writeJSON(writer http.ResponseWriter, status int, value any) {
-	writer.Header().Set("Content-Type", "application/json; charset=utf-8")
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.WriteHeader(status)
-	if err := json.NewEncoder(writer).Encode(value); err != nil {
-		slog.Debug("the client left before the answer was sent", "error", err)
-	}
+func writeBusy(writer http.ResponseWriter, message string) {
+	writer.Header().Set("Retry-After", "5")
+	reply.Error(writer, http.StatusServiceUnavailable, "busy", message)
 }

@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Reedwing admin</title>
+  <link rel="icon" href="/assets/logo.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="stylesheet" href="/assets/admin.css">
+  <script type="module" src="/assets/admin.js"></script>
+</head>
+<body>
+  <main>
+    <form id="sign-in" hidden>
+      <img src="/assets/logo.svg" width="52" height="52" alt="">
+      <h1>Reedwing admin</h1>
+      <label>
+        <span>Admin key</span>
+        <input type="password" name="key" autocomplete="current-password" required>
+      </label>
+      <p class="problem" role="alert" hidden></p>
+      <button class="main">Sign in</button>
+    </form>
+
+    <div id="dashboard" hidden>
+      <div class="bar">
+        <img src="/assets/logo.svg" width="34" height="34" alt="">
+        <h1>Reedwing</h1>
+        <span class="pill" id="status" role="status"></span>
+        <div class="actions">
+          <button id="test" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z" fill="currentColor"/></svg>
+            <span>Play a test song</span>
+          </button>
+          <button id="sign-out" class="danger" type="button">Sign out</button>
+        </div>
+      </div>
+
+      <p class="notice" id="notice" role="status" hidden></p>
+
+      <dl class="box figures">
+        <div>
+          <dt>Listening now</dt>
+          <dd><span id="listening"></span> <small id="listening-limit"></small></dd>
+        </div>
+        <div>
+          <dt>Storage</dt>
+          <dd><span id="storage"></span> <small id="storage-limit"></small></dd>
+        </div>
+        <div>
+          <dt id="update-note" role="status">yt-dlp</dt>
+          <dd class="version">
+            <span id="version"></span>
+            <button id="update" class="main" type="button">Update</button>
+          </dd>
+        </div>
+      </dl>
+
+      <section class="box">
+        <header><h2>Links</h2></header>
+        <table id="links">
+          <thead>
+            <tr>
+              <th>Name</th>
+              <th class="optional">Sound</th>
+              <th class="optional">Searches</th>
+              <th>Last used</th>
+              <th>On</th>
+              <th aria-label="Remove"></th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty" id="no-links" hidden>No links yet. Make an invite and send it to someone.</p>
+      </section>
+
+      <div class="pair">
+        <section class="box">
+          <header>
+            <h2>Invites</h2>
+            <button id="invite" class="main" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              New invite
+            </button>
+          </header>
+          <table id="invites">
+            <thead>
+              <tr><th>Code</th><th>Ends</th><th aria-label="Copy"></th><th aria-label="Remove"></th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+          <p class="empty" id="no-invites" hidden>Each invite makes one link and works for 7 days.</p>
+        </section>
+
+        <form class="box" id="settings">
+          <header>
+            <h2>Settings</h2>
+            <span id="settings-note" role="status"></span>
+          </header>
+          <label class="setting">Address people use <input type="text" class="wide" name="publicAddress" autocomplete="off" spellcheck="false"></label>
+          <label class="setting">People listening at once <input type="number" name="maxListeners" min="1" max="100"></label>
+          <label class="setting">Space for temporary songs <span><input type="number" name="cacheGigabytes" min="0.1" max="1000" step="0.1"> GB</span></label>
+        </form>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="remove">
+    <h2></h2>
+    <p>Songs stop playing through this link at once. You can't undo this.</p>
+    <form method="dialog" class="actions">
+      <button>Cancel</button>
+      <button class="danger">Remove</button>
+    </form>
+  </dialog>
+
+  <template id="link-row">
+    <tr>
+      <td class="name"></td>
+      <td class="sound optional"></td>
+      <td class="places optional"></td>
+      <td class="last-used"></td>
+      <td class="tool"><input type="checkbox" class="switch" role="switch"></td>
+      <td class="tool"><button type="button" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td>
+    </tr>
+  </template>
+
+  <template id="invite-row">
+    <tr>
+      <td class="code"></td>
+      <td class="ends"></td>
+      <td class="tool">
+        <button type="button" class="copy">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>
+          <span aria-live="polite">Copy link</span>
+        </button>
+      </td>
+      <td class="tool"><button type="button" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td>
+    </tr>
+  </template>
+</body>
+</html>

@@ -17,9 +17,9 @@ RUN pip install --no-cache-dir "yt-dlp[default]==${YTDLP_VERSION}" \
 COPY --from=build /reedwing /usr/local/bin/reedwing
 
 USER reedwing
-ENV REEDWING_ADDRESS=0.0.0.0:4680 REEDWING_DATA=/data
+ENV REEDWING_ADDRESS=0.0.0.0:4680 REEDWING_ADMIN_ADDRESS=0.0.0.0:4681 REEDWING_DATA=/data
 VOLUME /data
-EXPOSE 4680
+EXPOSE 4680 4681
 HEALTHCHECK --interval=30s --timeout=5s --start-period=5s --start-interval=1s \
   CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:4680/health', timeout=3)"]
 CMD ["reedwing"]

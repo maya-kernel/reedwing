@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/maya-kernel/reedwing/internal/song"
 )
 
 const (
@@ -35,6 +37,8 @@ const (
 	quick kind = "quick"
 	// better sounds better but takes seconds to start, for songs coming up.
 	better kind = "better"
+	// small starts as slowly as better, and uses less than half the data.
+	small kind = "small"
 )
 
 type songKey struct {
@@ -49,8 +53,9 @@ type Options struct {
 	MaxBytes int64
 	Quick    Source
 	Better   Source
+	Small    Source
 	// QuickMaxBytes is the longest song Quick can deliver whole. Longer ones come
-	// from Better. 0 means any length.
+	// from the other sources. 0 means any length.
 	QuickMaxBytes int64
 }
 
@@ -65,6 +70,7 @@ type Library struct {
 	limits  map[kind]int64
 
 	mutex     sync.Mutex
+	maxBytes  int64
 	downloads map[songKey]*download
 	fileCount int
 }
@@ -83,14 +89,16 @@ func Open(options Options) (*Library, error) {
 		quickLimit = maxSongBytes
 	}
 
+	quickSlots, slowSlots := make(chan struct{}, 4), make(chan struct{}, 2)
 	ctx, stop := context.WithCancel(context.Background())
 	return &Library{
 		options:   options,
 		ctx:       ctx,
 		stop:      stop,
-		slots:     map[kind]chan struct{}{quick: make(chan struct{}, 4), better: make(chan struct{}, 2)},
-		sources:   map[kind]Source{quick: options.Quick, better: options.Better},
-		limits:    map[kind]int64{quick: quickLimit, better: maxSongBytes},
+		slots:     map[kind]chan struct{}{quick: quickSlots, better: slowSlots, small: slowSlots},
+		sources:   map[kind]Source{quick: options.Quick, better: options.Better, small: options.Small},
+		limits:    map[kind]int64{quick: quickLimit, better: maxSongBytes, small: maxSongBytes},
+		maxBytes:  options.MaxBytes,
 		downloads: map[songKey]*download{},
 	}, nil
 }
@@ -101,21 +109,37 @@ func (library *Library) Close() {
 	library.running.Wait()
 }
 
+// SetMaxBytes changes how much space the songs may use.
+func (library *Library) SetMaxBytes(maxBytes int64) {
+	library.mutex.Lock()
+	defer library.mutex.Unlock()
+
+	library.maxBytes = maxBytes
+	library.makeRoom()
+}
+
+// UsedBytes returns how much space the songs use now.
+func (library *Library) UsedBytes() int64 {
+	library.mutex.Lock()
+	defer library.mutex.Unlock()
+	return library.usedBytes()
+}
+
 // Prepare gets a song ready before it is needed. It returns at once.
-func (library *Library) Prepare(videoID string) error {
+func (library *Library) Prepare(videoID string, sound song.Sound) error {
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 
 	if library.downloads[songKey{quick, videoID}] != nil {
 		return nil
 	}
-	_, err := library.findOrStart(songKey{better, videoID})
+	_, err := library.findOrStart(songKey{preparedKind(sound), videoID})
 	return err
 }
 
 // Play returns a song's audio once it can be read. The caller closes it.
-func (library *Library) Play(ctx context.Context, videoID string) (*Stream, error) {
-	key, first, err := library.choose(videoID)
+func (library *Library) Play(ctx context.Context, videoID string, sound song.Sound) (*Stream, error) {
+	key, first, err := library.choose(videoID, sound)
 	if err != nil {
 		return nil, err
 	}
@@ -124,7 +148,10 @@ func (library *Library) Play(ctx context.Context, videoID string) (*Stream, erro
 		return stream, firstErr
 	}
 
-	backupKey := songKey{otherKind(key.kind), videoID}
+	backupKey := songKey{quick, videoID}
+	if key.kind == quick {
+		backupKey.kind = preparedKind(sound)
+	}
 	backup, err := library.reserve(backupKey)
 	if err != nil {
 		return nil, errors.Join(firstErr, err)
@@ -138,14 +165,15 @@ func (library *Library) Play(ctx context.Context, videoID string) (*Stream, erro
 
 // choose picks the file to play and reserves it. A quick file already in use wins,
 // so a player asking for the next piece of a song keeps getting the same file.
-func (library *Library) choose(videoID string) (songKey, *download, error) {
+func (library *Library) choose(videoID string, sound song.Sound) (songKey, *download, error) {
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 
 	key := songKey{quick, videoID}
-	prepared := library.downloads[songKey{better, videoID}]
+	preparedKey := songKey{preparedKind(sound), videoID}
+	prepared := library.downloads[preparedKey]
 	if library.downloads[key] == nil && prepared != nil && prepared.isReady() {
-		key.kind = better
+		key = preparedKey
 	}
 
 	chosen, err := library.findOrStart(key)
@@ -248,7 +276,7 @@ func (library *Library) fetch(key songKey, target *download) {
 
 // makeRoom deletes the songs unused for longest. It needs the mutex held.
 func (library *Library) makeRoom() {
-	for library.usedBytes() > library.options.MaxBytes {
+	for library.usedBytes() > library.maxBytes {
 		var oldestKey songKey
 		var oldest *download
 		for key, candidate := range library.downloads {
@@ -275,6 +303,7 @@ func (library *Library) forget(key songKey, target *download) {
 	}
 }
 
+// usedBytes needs the mutex held.
 func (library *Library) usedBytes() int64 {
 	var total int64
 	for _, download := range library.downloads {
@@ -293,9 +322,11 @@ func (library *Library) countUnfinished(kind kind) int {
 	return count
 }
 
-func otherKind(current kind) kind {
-	if current == quick {
-		return better
+// preparedKind is what a listener's coming songs are fetched as. A song they tap
+// always starts as quick, whatever they chose: the others take seconds to start.
+func preparedKind(sound song.Sound) kind {
+	if sound == song.SmallSound {
+		return small
 	}
-	return quick
+	return better
 }

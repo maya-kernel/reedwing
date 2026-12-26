@@ -1,0 +1,100 @@
+package main
+
+import (
+	"net/http"
+	"path/filepath"
+
+	"github.com/maya-kernel/reedwing/internal/admin"
+	"github.com/maya-kernel/reedwing/internal/audio"
+	"github.com/maya-kernel/reedwing/internal/checkup"
+	"github.com/maya-kernel/reedwing/internal/finder"
+	"github.com/maya-kernel/reedwing/internal/lavalink"
+	"github.com/maya-kernel/reedwing/internal/links"
+	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/server"
+	"github.com/maya-kernel/reedwing/internal/settings"
+	"github.com/maya-kernel/reedwing/internal/ytdlp"
+)
+
+const (
+	defaultListeners = 5
+	bytesPerMegabyte = 1 << 20
+)
+
+// service is Reedwing with all its parts connected.
+type service struct {
+	public  http.Handler
+	admin   http.Handler
+	library *audio.Library
+	updater *ytdlp.Updater
+}
+
+func openService(environment environment) (*service, error) {
+	firstKey, err := loadKey(environment.dataFolder, linkKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	adminKey, err := loadKey(environment.dataFolder, adminKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	linkStore, err := links.Open(filepath.Join(environment.dataFolder, "links.json"), firstKey)
+	if err != nil {
+		return nil, err
+	}
+	settingStore, err := settings.Open(filepath.Join(environment.dataFolder, "settings.json"), settings.Settings{
+		PublicAddress:  environment.publicAddress,
+		MaxListeners:   defaultListeners,
+		CacheMegabytes: environment.cacheMegabytes,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	program := ytdlp.New(environment.ytdlpPath)
+	updater, err := ytdlp.NewUpdater(program, filepath.Join(environment.dataFolder, "yt-dlp"))
+	if err != nil {
+		return nil, err
+	}
+	catalogues := lavalink.New(environment.lavalinkURL, environment.lavalinkPassword)
+	library, err := audio.Open(audio.Options{
+		Folder:        filepath.Join(environment.dataFolder, "audio"),
+		MaxBytes:      settingStore.Current().CacheMegabytes * bytesPerMegabyte,
+		Quick:         catalogues,
+		Better:        program.Best(),
+		Small:         program.Small(),
+		QuickMaxBytes: lavalink.MaxAudioBytes,
+	})
+	if err != nil {
+		updater.Close()
+		return nil, err
+	}
+
+	listening := listeners.New(settingStore.Current().MaxListeners)
+	return &service{
+		public: server.New(server.Options{
+			Version:   version,
+			Links:     linkStore,
+			Listeners: listening,
+			Finder:    finder.New(catalogues, program),
+			Library:   library,
+		}),
+		admin: admin.New(admin.Options{
+			Key:       adminKey,
+			Links:     linkStore,
+			Listeners: listening,
+			Library:   library,
+			Settings:  settingStore,
+			Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best()),
+			Updater:   updater,
+		}),
+		library: library,
+		updater: updater,
+	}, nil
+}
+
+// Close stops what is still loading.
+func (service *service) Close() {
+	service.updater.Close()
+	service.library.Close()
+}

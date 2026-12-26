@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/maya-kernel/reedwing/internal/song"
 )
 
 const video = "abcdefghijk"
@@ -48,7 +50,7 @@ func (source *fakeSource) OpenAudio(ctx context.Context, _ string) (io.ReadClose
 	return reader, source.size, nil
 }
 
-func song(marker byte) []byte {
+func songOf(marker byte) []byte {
 	content := append([]byte{0, 0, 0, 24}, []byte("ftypmp42")...)
 	return append(content, bytes.Repeat([]byte{marker}, 200_000)...)
 }
@@ -70,7 +72,7 @@ func openLibrary(t *testing.T, quickSource, betterSource Source, maxBytes int64)
 
 func play(t *testing.T, library *Library, videoID string) *Stream {
 	t.Helper()
-	stream, err := library.Play(t.Context(), videoID)
+	stream, err := library.Play(t.Context(), videoID, song.BestSound)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +95,7 @@ func waitUntilFinished(t *testing.T, library *Library, key songKey) {
 }
 
 func TestJumpingAheadWaitsForTheSong(t *testing.T) {
-	content := song('q')
+	content := songOf('q')
 	source := &fakeSource{content: content, size: int64(len(content)), gate: make(chan struct{})}
 	library := openLibrary(t, source, &fakeSource{openErr: errors.New("unused")}, 1<<30)
 	stream := play(t, library, video)
@@ -120,7 +122,7 @@ func TestJumpingAheadWaitsForTheSong(t *testing.T) {
 }
 
 func TestListenersShareOneDownload(t *testing.T) {
-	content := song('q')
+	content := songOf('q')
 	source := &fakeSource{content: content, size: int64(len(content))}
 	library := openLibrary(t, source, &fakeSource{}, 1<<30)
 
@@ -138,11 +140,11 @@ func TestListenersShareOneDownload(t *testing.T) {
 }
 
 func TestPreparedSongPlaysTheBetterFile(t *testing.T) {
-	quickSource := &fakeSource{content: song('q')}
-	betterSource := &fakeSource{content: song('b'), size: unknownSize}
+	quickSource := &fakeSource{content: songOf('q')}
+	betterSource := &fakeSource{content: songOf('b'), size: unknownSize}
 	library := openLibrary(t, quickSource, betterSource, 1<<30)
 
-	if err := library.Prepare(video); err != nil {
+	if err := library.Prepare(video, song.BestSound); err != nil {
 		t.Fatal(err)
 	}
 	waitUntilFinished(t, library, songKey{better, video})
@@ -159,13 +161,13 @@ func TestPreparedSongPlaysTheBetterFile(t *testing.T) {
 }
 
 func TestPlayingKeepsItsFileWhenABetterOneArrives(t *testing.T) {
-	quickContent := song('q')
+	quickContent := songOf('q')
 	gate := make(chan struct{})
 	quickSource := &fakeSource{content: quickContent, size: int64(len(quickContent))}
-	betterSource := &fakeSource{content: song('b'), size: unknownSize, gate: gate}
+	betterSource := &fakeSource{content: songOf('b'), size: unknownSize, gate: gate}
 	library := openLibrary(t, quickSource, betterSource, 1<<30)
 
-	if err := library.Prepare(video); err != nil {
+	if err := library.Prepare(video, song.BestSound); err != nil {
 		t.Fatal(err)
 	}
 	first := play(t, library, video)
@@ -182,7 +184,7 @@ func TestPlayingKeepsItsFileWhenABetterOneArrives(t *testing.T) {
 
 func TestBackupPlaysWhenTheFirstSourceFails(t *testing.T) {
 	broken := &fakeSource{openErr: errors.New("stopped")}
-	working := &fakeSource{content: song('b'), size: unknownSize}
+	working := &fakeSource{content: songOf('b'), size: unknownSize}
 	library := openLibrary(t, broken, working, 1<<30)
 	stream := play(t, library, video)
 	defer stream.Close()
@@ -194,9 +196,9 @@ func TestBackupPlaysWhenTheFirstSourceFails(t *testing.T) {
 }
 
 func TestLongSongsSkipTheQuickSource(t *testing.T) {
-	long := song('q')
+	long := songOf('q')
 	quickSource := &fakeSource{content: long, size: int64(len(long))}
-	betterSource := &fakeSource{content: song('b'), size: unknownSize}
+	betterSource := &fakeSource{content: songOf('b'), size: unknownSize}
 	library, err := Open(Options{
 		Folder:        filepath.Join(t.TempDir(), "audio"),
 		MaxBytes:      1 << 30,
@@ -218,7 +220,7 @@ func TestLongSongsSkipTheQuickSource(t *testing.T) {
 }
 
 func TestBrokenSongsAreNotKept(t *testing.T) {
-	content := song('q')
+	content := songOf('q')
 	cases := map[string]*fakeSource{
 		"cut short":   {content: content, size: int64(len(content)) + 1},
 		"failed late": {content: content, size: int64(len(content)) + 1, endErr: errors.New("lost")},
@@ -227,7 +229,7 @@ func TestBrokenSongsAreNotKept(t *testing.T) {
 	for name, source := range cases {
 		t.Run(name, func(t *testing.T) {
 			library := openLibrary(t, source, &fakeSource{openErr: errors.New("stopped")}, 1<<30)
-			if stream, err := library.Play(t.Context(), video); err == nil {
+			if stream, err := library.Play(t.Context(), video, song.BestSound); err == nil {
 				if _, err := io.ReadAll(stream); err == nil {
 					t.Error("played a broken song without an error")
 				}
@@ -243,7 +245,7 @@ func TestBrokenSongsAreNotKept(t *testing.T) {
 }
 
 func TestOldSongsMakeRoomButPlayingOnesStay(t *testing.T) {
-	content := song('q')
+	content := songOf('q')
 	size := int64(len(content))
 	library := openLibrary(t, &fakeSource{content: content, size: size}, &fakeSource{}, size+1)
 
@@ -265,15 +267,15 @@ func TestOldSongsMakeRoomButPlayingOnesStay(t *testing.T) {
 }
 
 func TestTooManySongsAtOnceIsRefused(t *testing.T) {
-	source := &fakeSource{content: song('b'), size: unknownSize, gate: make(chan struct{})}
+	source := &fakeSource{content: songOf('b'), size: unknownSize, gate: make(chan struct{})}
 	library := openLibrary(t, &fakeSource{}, source, 1<<30)
 
 	for index := range maxUnfinished {
-		if err := library.Prepare(string(rune('a'+index)) + "bcdefghijk"); err != nil {
+		if err := library.Prepare(string(rune('a'+index))+"bcdefghijk", song.BestSound); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := library.Prepare("onetoomany0"); !errors.Is(err, ErrBusy) {
+	if err := library.Prepare("onetoomany0", song.BestSound); !errors.Is(err, ErrBusy) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -294,4 +296,59 @@ func TestLeavingStopsWaiting(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
+}
+
+func TestSmallSound(t *testing.T) {
+	quickSource := &fakeSource{content: songOf('q')}
+	smallSource := &fakeSource{content: songOf('s'), size: unknownSize}
+	library, err := Open(Options{
+		Folder:   filepath.Join(t.TempDir(), "audio"),
+		MaxBytes: 1 << 30,
+		Quick:    quickSource,
+		Better:   &fakeSource{content: songOf('b'), size: unknownSize},
+		Small:    smallSource,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(library.Close)
+
+	if err := library.Prepare(video, song.SmallSound); err != nil {
+		t.Fatal(err)
+	}
+	waitUntilFinished(t, library, songKey{small, video})
+	for sound, want := range map[song.Sound]*fakeSource{song.SmallSound: smallSource, song.BestSound: quickSource} {
+		stream, err := library.Play(t.Context(), video, sound)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, _ := io.ReadAll(stream)
+		stream.Close()
+		if !bytes.Equal(read, want.content) {
+			t.Fatalf("%s played the wrong file", sound)
+		}
+		library.mutex.Lock()
+		delete(library.downloads, songKey{quick, video})
+		library.mutex.Unlock()
+	}
+}
+
+func TestLessSpaceDeletesSongsAtOnce(t *testing.T) {
+	content := songOf('q')
+	source := &fakeSource{content: content, size: int64(len(content))}
+	library := openLibrary(t, source, &fakeSource{}, 1<<30)
+	stream := play(t, library, video)
+	if _, err := io.ReadAll(stream); err != nil {
+		t.Fatal(err)
+	}
+	stream.Close()
+	waitUntilFinished(t, library, songKey{quick, video})
+
+	if used := library.UsedBytes(); used != int64(len(content)) {
+		t.Fatalf("uses %d bytes", used)
+	}
+	library.SetMaxBytes(1000)
+	if used := library.UsedBytes(); used != 0 {
+		t.Fatalf("still uses %d bytes", used)
+	}
 }

@@ -78,7 +78,7 @@ func TestFind(t *testing.T) {
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			found, err := New(test.catalogues, test.backup).Find(t.Context(), song.Query{Title: "Song"})
+			found, err := New(test.catalogues, test.backup).Find(t.Context(), song.Query{Title: "Song"}, song.MusicAndVideos)
 			if (err != nil) != test.wantErr {
 				t.Fatalf("error %v", err)
 			}
@@ -121,11 +121,28 @@ func TestFindTriesAgain(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				catalogues := &stuckOnce{hang: hang, asked: map[lavalink.Catalogue]bool{}}
-				found, err := New(catalogues, fakeBackup{}).Find(t.Context(), song.Query{Title: "Song"})
+				found, err := New(catalogues, fakeBackup{}).Find(t.Context(), song.Query{Title: "Song"}, song.MusicAndVideos)
 				if err != nil || len(found) != 2 {
 					t.Fatalf("got %v, %v", found, err)
 				}
 			})
 		})
+	}
+}
+
+func TestFindInMusicOnly(t *testing.T) {
+	stopped := errors.New("stopped")
+	backup := fakeBackup{found: []string{"b1"}}
+
+	catalogues := fakeCatalogues{music: []string{"m1", "m2"}, videos: []string{"v1"}}
+	found, err := New(catalogues, backup).Find(t.Context(), song.Query{Title: "Song"}, song.MusicOnly)
+	if err != nil || len(found) != 2 || found[0].ID != "m1" || found[1].ID != "m2" {
+		t.Fatalf("got %v, %v", found, err)
+	}
+
+	// The backup searches ordinary YouTube, which this listener doesn't want.
+	found, err = New(fakeCatalogues{err: stopped}, backup).Find(t.Context(), song.Query{Title: "Song"}, song.MusicOnly)
+	if err == nil {
+		t.Fatalf("got %v instead of an error", found)
 	}
 }

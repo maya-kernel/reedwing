@@ -44,8 +44,16 @@ func New(catalogues Catalogues, backup Backup) *Finder {
 }
 
 // Find returns up to five candidates, the most likely first.
-func (finder *Finder) Find(ctx context.Context, query song.Query) ([]song.Candidate, error) {
+func (finder *Finder) Find(ctx context.Context, query song.Query, places song.Places) ([]song.Candidate, error) {
 	text := query.SearchText()
+	if places == song.MusicOnly {
+		found, err := finder.search(ctx, lavalink.YouTubeMusic, text)
+		return merge(found, nil), err
+	}
+	return finder.findEverywhere(ctx, text)
+}
+
+func (finder *Finder) findEverywhere(ctx context.Context, text string) ([]song.Candidate, error) {
 	var music, videos []song.Candidate
 	var musicErr, videosErr error
 

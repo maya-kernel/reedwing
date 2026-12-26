@@ -78,6 +78,15 @@ func (client *Client) Search(ctx context.Context, catalogue Catalogue, text stri
 	}
 }
 
+// Ping reports why Lavalink can't be used, or nil when it answers.
+func (client *Client) Ping(ctx context.Context) error {
+	response, err := client.get(ctx, "/version")
+	if err != nil {
+		return err
+	}
+	return response.Body.Close()
+}
+
 // OpenAudio starts fetching a video's audio. The size is -1 when unknown.
 func (client *Client) OpenAudio(ctx context.Context, videoID string) (io.ReadCloser, int64, error) {
 	response, err := client.get(ctx, "/youtube/stream/"+url.PathEscape(videoID))

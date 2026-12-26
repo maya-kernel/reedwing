@@ -1,0 +1,160 @@
+:root {
+  color-scheme: light dark;
+  --ground: #f6f4f2;
+  --glow: #ffe3d6;
+  --card: #fff;
+  --line: rgb(30 20 15 / 12%);
+  --fill: rgb(30 20 15 / 4.5%);
+  --selected: #fff;
+  --ink: #1c1614;
+  --ink-soft: #5f5550;
+  --ink-quiet: #756a64;
+  --accent: #c94a20;
+  --good: #1b7f4d;
+  --good-fill: rgb(27 127 77 / 11%);
+  --warning: #8a5a00;
+  --warning-fill: rgb(200 140 0 / 14%);
+  --danger: #c42b1c;
+  --button: #1c1614;
+  --button-ink: #fff;
+  --motion: 140ms cubic-bezier(.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ground: #0f0c0b;
+    --glow: #3a1a12;
+    --card: #1a1614;
+    --line: rgb(255 240 232 / 12%);
+    --fill: rgb(255 240 232 / 5.5%);
+    --selected: #3a322e;
+    --ink: #f7f1ee;
+    --ink-soft: #b9ada7;
+    --ink-quiet: #9a8e88;
+    --accent: #ff8a5c;
+    --good: #5fd39b;
+    --good-fill: rgb(95 211 155 / 13%);
+    --warning: #f2bd62;
+    --warning-fill: rgb(242 189 98 / 14%);
+    --danger: #ff7b72;
+    --button: #f7f1ee;
+    --button-ink: #1c1614;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  min-height: 100vh;
+  background: var(--ground);
+  color: var(--ink);
+  font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+h1,
+h2 {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  font-weight: 600;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--card);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: opacity var(--motion), transform var(--motion);
+}
+
+button:hover {
+  opacity: .84;
+}
+
+button:active {
+  transform: scale(.98);
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: default;
+  transform: none;
+}
+
+button.main {
+  border-color: transparent;
+  background: var(--button);
+  color: var(--button-ink);
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+input[type="text"],
+input[type="password"],
+input[type="number"] {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--fill);
+}
+
+.code {
+  font-family: "Cascadia Mono", Consolas, ui-monospace, monospace;
+  letter-spacing: .1em;
+}
+
+.problem {
+  color: var(--danger);
+  font-size: 14px;
+}
+
+@media (pointer: coarse) {
+  button {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
