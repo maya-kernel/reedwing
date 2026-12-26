@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/maya-kernel/reedwing/internal/audio"
@@ -18,6 +19,9 @@ const (
 	matchesLast  = 24 * time.Hour
 	matchTimeout = 20 * time.Second
 	manyMatches  = 5000
+
+	// More than this at once can get an account blocked.
+	songsAtOnce = 1
 
 	testTimeout = 30 * time.Second
 	testSearch  = "Beethoven Für Elise"
@@ -48,6 +52,8 @@ type Source struct {
 	// matches are kept by a video's id.
 	matches *kept.Answers[match]
 	pieces  *http.Client
+	// turns are held by the songs that are being fetched.
+	turns chan struct{}
 }
 
 // NewSource plays songs with an account, through hifi-api at this address.
@@ -58,6 +64,7 @@ func NewSource(account *Account, serverURL string, songs Songs) *Source {
 		songs:   songs,
 		matches: kept.New[match](matchesLast, matchTimeout, manyMatches),
 		pieces:  &http.Client{},
+		turns:   make(chan struct{}, songsAtOnce),
 	}
 }
 
@@ -141,7 +148,34 @@ func (source *Source) search(ctx context.Context, text string) ([]track, error) 
 	return tracks, nil
 }
 
+// open waits for its turn, which lasts until the song is closed.
 func (source *Source) open(ctx context.Context, trackID int64) (io.ReadCloser, int64, error) {
+	select {
+	case source.turns <- struct{}{}:
+	case <-ctx.Done():
+		return nil, 0, ctx.Err()
+	}
+	endTurn := sync.OnceFunc(func() { <-source.turns })
+
+	song, size, err := source.fetch(ctx, trackID)
+	if err != nil {
+		endTurn()
+		return nil, 0, err
+	}
+	return songInTurn{song, endTurn}, size, nil
+}
+
+type songInTurn struct {
+	io.ReadCloser
+	endTurn func()
+}
+
+func (song songInTurn) Close() error {
+	defer song.endTurn()
+	return song.ReadCloser.Close()
+}
+
+func (source *Source) fetch(ctx context.Context, trackID int64) (io.ReadCloser, int64, error) {
 	song, err := source.server.manifest(ctx, trackID)
 	source.account.note(err)
 	if err != nil {

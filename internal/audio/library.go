@@ -119,7 +119,8 @@ func Open(options Options) (*Library, error) {
 		stop:    stop,
 		slots: map[kind]chan struct{}{
 			quick: quickSlots, better: slowSlots, small: slowSlots, file: slowSlots, smallFile: slowSlots, cloud: slowSlots,
-			lossless: make(chan struct{}, losslessAtOnce),
+			// Its source knows how many may be fetched at once.
+			lossless: make(chan struct{}, maxUnfinished),
 		},
 		sources: map[kind]Source{
 			quick: options.Quick, better: options.Better, small: options.Small,

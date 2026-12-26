@@ -26,6 +26,20 @@ func (source losslessSource) OpenAudio(ctx context.Context, id string) (io.ReadC
 	return found.OpenAudio(ctx, id)
 }
 
+type lateSource struct {
+	Source
+	delay time.Duration
+}
+
+func (source *lateSource) OpenAudio(ctx context.Context, id string) (io.ReadCloser, int64, error) {
+	select {
+	case <-time.After(source.delay):
+		return source.Source.OpenAudio(ctx, id)
+	case <-ctx.Done():
+		return nil, 0, ctx.Err()
+	}
+}
+
 func flacOf(marker byte) *fakeSource {
 	content := append([]byte("fLaC"), bytes.Repeat([]byte{marker}, 200_000)...)
 	return &fakeSource{content: content, size: int64(len(content))}
@@ -107,6 +121,18 @@ func TestASlowLosslessSongPlaysInAnotherKindUntilItEnds(t *testing.T) {
 	})
 }
 
+func TestALosslessSongMayTakeAWhile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		// It has to wait for its turn, and then to be found and opened.
+		source := &lateSource{Source: flacOf('l'), delay: 6 * time.Second}
+		library := openWithLossless(t, source)
+		defer library.Close()
+		if kind := typeOf(t, library, video, song.LosslessSound); kind != flacType {
+			t.Errorf("got %s", kind)
+		}
+	})
+}
+
 func TestAPreparedSongIsLossless(t *testing.T) {
 	library := openWithLossless(t, losslessSource{video: flacOf('l')})
 	for _, videoID := range []string{video, otherVideo} {
@@ -153,7 +179,7 @@ func TestASongSomeoneHearsGoesOnLoading(t *testing.T) {
 	}
 	defer stream.Close()
 
-	if kind := typeOf(t, library, otherVideo, song.LosslessSound); kind != mp4Type {
+	if kind := typeOf(t, library, otherVideo, song.LosslessSound); kind != flacType {
 		t.Errorf("the second song got %s", kind)
 	}
 	close(first.gate)

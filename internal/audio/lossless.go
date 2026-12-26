@@ -9,13 +9,9 @@ import (
 )
 
 const (
-	// The place lossless songs come from allows an account one song at a time.
-	losslessAtOnce = 1
-
-	// It normally starts within two seconds. After this another kind plays.
-	losslessPatience = 4 * time.Second
-	// Someone else's song may have to finish first, and that takes longer.
-	busyPatience = time.Second
+	// It normally starts within two seconds, and later when another song has to finish first.
+	// One that isn't there says so at once. After this another kind plays.
+	losslessPatience = 8 * time.Second
 
 	// A song that plays keeps its kind. This long after it was last read it has ended.
 	songEndsAfter = 5 * time.Minute
@@ -24,12 +20,12 @@ const (
 // playLossless returns nothing when the song has to play in another kind: there is no
 // lossless one, it takes too long, or the other kind is playing already.
 func (library *Library) playLossless(ctx context.Context, address song.Address, sound song.Sound) *Stream {
-	chosen, patience := library.reserveLossless(address, sound)
+	chosen := library.reserveLossless(address, sound)
 	if chosen == nil {
 		return nil
 	}
 
-	chosen.waitBriefly(ctx, patience)
+	chosen.waitBriefly(ctx, losslessPatience)
 	if ctx.Err() != nil {
 		library.release(chosen)
 		return nil
@@ -45,43 +41,32 @@ func (library *Library) playLossless(ctx context.Context, address song.Address, 
 	return stream
 }
 
-// reserveLossless also says how long to wait for the song.
-func (library *Library) reserveLossless(address song.Address, sound song.Sound) (*download, time.Duration) {
+func (library *Library) reserveLossless(address song.Address, sound song.Sound) *download {
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 
 	if !library.canBeLossless(address, sound) {
-		return nil, 0
+		return nil
 	}
 	key := losslessKey(address)
-	patience := losslessPatience
-	if library.isAnotherLosslessNeeded(key) {
-		patience = busyPatience
-	}
+	library.stopUnheardLossless(key)
 	chosen, err := library.findOrStart(key)
 	if err != nil {
-		return nil, 0
+		return nil
 	}
 	chosen.isPassedOver = false
 	chosen.readers++
-	return chosen, patience
+	return chosen
 }
 
-// isAnotherLosslessNeeded says whether someone listens to a song that is still loading.
-// Songs nobody listens to make way. It needs the mutex held.
-func (library *Library) isAnotherLosslessNeeded(wanted songKey) bool {
-	isNeeded := false
+// stopUnheardLossless lets the wanted song go before those that are only being prepared. It
+// needs the mutex held.
+func (library *Library) stopUnheardLossless(wanted songKey) {
 	for key, other := range library.downloads {
-		if key.kind != lossless || key == wanted || other.hasFinished() {
-			continue
-		}
-		if other.readers > 0 {
-			isNeeded = true
-		} else {
+		if key.kind == lossless && key != wanted && other.readers == 0 && !other.hasFinished() {
 			other.cancel()
 		}
 	}
-	return isNeeded
 }
 
 // prepareLossless gets another kind ready when there is no lossless one. It needs the mutex

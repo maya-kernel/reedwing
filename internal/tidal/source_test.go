@@ -1,6 +1,7 @@
 package tidal
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/maya-kernel/reedwing/internal/audio"
 	"github.com/maya-kernel/reedwing/internal/music"
@@ -59,6 +61,19 @@ func newFakeTidal(t *testing.T) *fakeTidal {
 	return tidal
 }
 
+// fakePieces has the pieces in goodManifest.
+type fakePieces struct{}
+
+func (fakePieces) RoundTrip(request *http.Request) (*http.Response, error) {
+	content := fragmentOf("sound", 40)
+	if request.URL.Path == "/start" {
+		content = startOfSong("fLaC")
+	}
+	answer := httptest.NewRecorder()
+	http.ServeContent(answer, request, "", time.Time{}, bytes.NewReader(content))
+	return answer.Result(), nil
+}
+
 type fakeSongs map[string]music.Song
 
 func (songs fakeSongs) Song(_ context.Context, videoID string) (music.Song, error) {
@@ -91,6 +106,32 @@ func TestASongTidalDoesNotHaveIsAskedForOnce(t *testing.T) {
 	if asked := tidal.questions.Load(); asked != 1 {
 		t.Errorf("Tidal was asked %d times", asked)
 	}
+}
+
+func TestSongsAreFetchedOneAtATime(t *testing.T) {
+	source, _ := openSource(t, newFakeTidal(t))
+	source.pieces = &http.Client{Transport: fakePieces{}}
+	first, _, err := source.OpenAudio(t.Context(), "known")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// What Tidal doesn't have needs no turn.
+	if _, _, err := source.OpenAudio(t.Context(), "another"); !errors.Is(err, audio.ErrNotThere) {
+		t.Errorf("got %v", err)
+	}
+	impatient, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
+	defer cancel()
+	if _, _, err := source.OpenAudio(impatient, "video"); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a second song at the same time: got %v", err)
+	}
+
+	first.Close()
+	second, _, err := source.OpenAudio(t.Context(), "video")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second.Close()
 }
 
 func TestTidalIsNotAskedWithoutNeed(t *testing.T) {
