@@ -14,8 +14,9 @@ const (
 	// Descriptions of episodes can be very long, and a list only shows their start.
 	maxEpisodeText = 400
 
-	// Episodes come about 20 at a time. The newest ones are what people look for.
-	maxEpisodePages = 5
+	// The first page has 20 episodes and the others 100. More pages are a longer wait for
+	// everyone, and most people look for the newest.
+	maxEpisodePages = 3
 )
 
 // Podcast reads a show with its newest episodes.
