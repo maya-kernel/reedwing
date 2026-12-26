@@ -125,7 +125,7 @@
         <header>
           <h2>What people can use</h2>
         </header>
-        <div id="abilities"></div>
+        <div id="abilities" class="switches"></div>
       </section>
 
       <section class="box" id="youtube">
@@ -157,7 +157,8 @@
             <button type="button" class="danger">Sign out</button>
           </div>
         </header>
-        <p class="hint">Plays songs in lossless for the API keys you allow it.</p>
+        <p class="hint">Plays songs in lossless for the API keys you switch on here.</p>
+        <div id="lossless-keys" class="switches"></div>
       </section>
 
       <form class="box" id="settings">
@@ -185,9 +186,6 @@
     <h2></h2>
     <p>These switches are for this key only.</p>
     <div class="ability-list"></div>
-    <div class="ability-list" id="lossless">
-      <label class="setting"><span>Lossless from Tidal</span><input type="checkbox" class="switch" role="switch"></label>
-    </div>
     <form method="dialog" class="actions">
       <button class="main">Done</button>
     </form>

@@ -49,7 +49,7 @@ function showProblem(message) {
   problem.hidden = !message;
 }
 
-export function showTidal(state) {
+export function showTidal(state, change) {
   account = state.tidal;
   element("#tidal").hidden = !account.isPossible;
 
@@ -60,7 +60,31 @@ export function showTidal(state) {
   signInButton.hidden = account.isSignedIn && !account.isRefused && !account.signInAddress;
   signInButton.textContent = account.signInAddress ? "Show address" : "Sign in";
   signOutButton.hidden = !account.isSignedIn;
+  showKeys(state.links, change);
   showAddress();
+}
+
+// Keeps the switches while the keys are the same, so the one in use keeps the keyboard focus.
+function showKeys(links, change) {
+  const place = element("#lossless-keys");
+  place.hidden = !account.isSignedIn || links.length === 0;
+
+  const isSameList = links.length === place.children.length &&
+    links.every(({ id }, position) => place.children[position].dataset.id === id);
+  if (!isSameList) place.replaceChildren(...links.map((link) => switchFor(link, change)));
+  links.forEach(({ name, hasLossless }, position) => {
+    const row = place.children[position];
+    row.querySelector("span").textContent = name;
+    row.querySelector("input").checked = hasLossless;
+  });
+}
+
+function switchFor({ id }, change) {
+  const row = element("#ability-switch").content.firstElementChild.cloneNode(true);
+  row.dataset.id = id;
+  const toggle = row.querySelector("input");
+  toggle.addEventListener("change", () => change("PATCH", `/admin/links/${id}`, { hasLossless: toggle.checked }));
+  return row;
 }
 
 function statusOf({ isSignedIn, isRefused, country, signInAddress }) {

@@ -151,7 +151,7 @@ function show() {
   showAbilities();
   showExceptions();
   showYouTube(state);
-  showTidal(state);
+  showTidal(state, change);
   showSettings();
 }
 
@@ -288,11 +288,6 @@ function showExceptions() {
     const wanted = isOn === isOnForAll(ability) ? others : { ...others, [ability]: isOn };
     change("PATCH", `/admin/links/${link.id}`, { exceptions: wanted });
   });
-
-  const lossless = element("#lossless input");
-  element("#lossless").hidden = !state.tidal.isPossible;
-  lossless.checked = link.hasLossless;
-  lossless.onchange = () => change("PATCH", `/admin/links/${link.id}`, { hasLossless: lossless.checked });
 }
 
 function showSwitches(place, isOn, onChange) {

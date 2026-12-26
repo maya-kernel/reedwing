@@ -266,6 +266,14 @@ td.key-start {
   border-bottom: 0;
 }
 
+#lossless-keys {
+  border-top: 1px solid var(--line);
+}
+
+#lossless-keys span {
+  overflow-wrap: anywhere;
+}
+
 #tidal h2 {
   display: inline;
 }
@@ -359,11 +367,6 @@ dialog .problem {
   border-block: 1px solid var(--line);
 }
 
-.ability-list + .ability-list {
-  margin-top: 0;
-  border-top: 0;
-}
-
 #tidal-terms {
   width: min(480px, 100% - 32px);
 }
@@ -377,13 +380,13 @@ dialog .problem {
   padding-inline: 24px;
 }
 
-#abilities {
+.switches {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 }
 
 /* The lines at the edges fall under the box's own. */
-#abilities .setting {
+.switches .setting {
   margin: 0 -1px -1px 0;
   border: solid var(--line);
   border-width: 0 1px 1px 0;
