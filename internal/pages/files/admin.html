@@ -132,7 +132,7 @@
         <header>
           <h2>YouTube account</h2>
         </header>
-        <p class="hint">For songs that only play when you're signed in. YouTube can block accounts used this way, so don't use your main one.</p>
+        <p class="hint">For songs that only play when you're signed in.</p>
         <div class="setting" id="login">
           <span class="account-part">Lavalink <small role="status"></small></span>
           <span>
@@ -218,20 +218,36 @@
     </form>
   </dialog>
 
-  <dialog id="tidal-terms">
+  <dialog id="youtube-terms" class="terms">
+    <h2>Before you sign in to YouTube</h2>
+    <ul>
+      <li><strong>For your own personal, non-commercial listening only.</strong> It is not made for piracy, so don't use it to copy or pass on music, and only download what you are allowed to keep.</li>
+      <li><strong>You need your own YouTube account.</strong> Reedwing comes with no account.</li>
+      <li><strong>YouTube doesn't allow apps like this one</strong> and can block your account at any time. Don't use an account you can't lose.</li>
+      <li><strong>You are responsible</strong> for following YouTube's terms and the law where you live.</li>
+      <li><strong>Not made, approved or supported by YouTube.</strong> Reedwing is also separate from Lavalink and yt-dlp and the people who make them.</li>
+      <li><strong>All music belongs to its rights holders.</strong> Support the artists you listen to.</li>
+    </ul>
+    <form method="dialog" class="actions">
+      <button>Cancel</button>
+      <button type="button" class="main" id="accept-youtube-terms">I accept, continue</button>
+    </form>
+  </dialog>
+
+  <dialog id="tidal-terms" class="terms">
     <h2>Before you sign in to Tidal</h2>
     <ul>
-      <li>This is for your own personal listening, never for business. Allow it only for your own API keys.</li>
-      <li>You need your own active Tidal subscription. It also supports the artists you play.</li>
-      <li>Tidal doesn't allow apps like this one and can block your account.</li>
-      <li>Don't use it to copy, download or pass on music. All music belongs to its rights holders.</li>
-      <li>You are responsible for following the law where you live and Tidal's terms.</li>
-      <li>Reedwing is not made, approved or supported by Tidal, and is separate from hifi-api, the project that connects to it.</li>
+      <li><strong>For your own personal, non-commercial listening only.</strong> Allow it only for your own API keys. It is not made for piracy, so don't use it to copy, download or pass on music.</li>
+      <li><strong>You need your own active Tidal subscription.</strong> Reedwing comes with no account and gives no way around paying for one.</li>
+      <li><strong>Tidal doesn't allow apps like this one</strong> and can block your account at any time. Don't use an account you can't lose.</li>
+      <li><strong>You are responsible</strong> for following Tidal's terms and the law where you live.</li>
+      <li><strong>Not made, approved or supported by Tidal.</strong> Reedwing is also separate from hifi-api and the people who make it.</li>
+      <li><strong>All music belongs to its rights holders.</strong> Support the artists by keeping your subscription.</li>
     </ul>
     <p class="problem" role="alert" hidden></p>
     <form method="dialog" class="actions">
       <button>Cancel</button>
-      <button type="button" class="main" id="accept-terms">I accept, sign in</button>
+      <button type="button" class="main" id="accept-tidal-terms">I accept, sign in</button>
     </form>
   </dialog>
 

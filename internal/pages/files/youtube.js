@@ -2,33 +2,50 @@
 import { copyText, send, showBriefly, whileBusy } from "/assets/api.js";
 
 const element = (selector) => document.querySelector(selector);
+const termsDialog = element("#youtube-terms");
 const codeDialog = element("#enter-code");
 const cookieDialog = element("#add-cookies");
 const cookieFile = element("#cookie-file");
 
 let state;
+// What the host wanted to do when the terms opened.
+let continueAfterTerms;
 let loginProblem = "";
 // Opens the code once when it was asked for here. After that the dialog can be closed.
 let isCodeWanted = false;
 
 // change sends something and shows how things are afterwards; refresh only shows.
 export function listenToYouTube(change, refresh) {
-  element("#login .sign-in").addEventListener("click", async () => {
+  element("#accept-youtube-terms").addEventListener("click", () => {
+    termsDialog.close();
+    continueAfterTerms();
+  });
+
+  const signInToLavalink = async () => {
     if (!state.login.code) await getCode();
     isCodeWanted = !loginProblem;
     await refresh();
+  };
+  element("#login .sign-in").addEventListener("click", () => {
+    if (state.login.code) signInToLavalink();
+    else askToAccept(signInToLavalink);
   });
   element("#login .danger").addEventListener("click", () => change("DELETE", "/admin/youtube/lavalink"));
   element("#cancel-code").addEventListener("click", () => change("DELETE", "/admin/youtube/lavalink"));
   element("#copy-code").addEventListener("click", copyCode);
 
-  element("#cookies .sign-in").addEventListener("click", openCookies);
+  element("#cookies .sign-in").addEventListener("click", () => askToAccept(openCookies));
   element("#cookies .danger").addEventListener("click", () => change("DELETE", "/admin/youtube/cookies"));
   element("#choose-cookies").addEventListener("click", () => cookieFile.click());
   cookieFile.addEventListener("change", async () => {
     await sendCookies();
     await refresh();
   });
+}
+
+function askToAccept(next) {
+  continueAfterTerms = next;
+  termsDialog.showModal();
 }
 
 async function getCode() {

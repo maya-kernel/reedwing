@@ -367,8 +367,13 @@ dialog .problem {
   border-block: 1px solid var(--line);
 }
 
-#tidal-terms {
+.terms {
   width: min(480px, 100% - 32px);
+}
+
+.terms strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 
 #tidal-address .hint {

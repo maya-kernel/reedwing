@@ -23,7 +23,7 @@ export function listenToTidal(change, refresh) {
       termsDialog.showModal();
     }
   });
-  element("#accept-terms").addEventListener("click", async () => {
+  element("#accept-tidal-terms").addEventListener("click", async () => {
     await getAddress();
     await refresh();
   });
@@ -34,7 +34,7 @@ export function listenToTidal(change, refresh) {
 async function getAddress() {
   showProblem("");
   try {
-    await whileBusy(element("#accept-terms"), () => send("POST", "/admin/tidal"));
+    await whileBusy(element("#accept-tidal-terms"), () => send("POST", "/admin/tidal"));
     // Whoever cancelled meanwhile doesn't want to see it any more.
     isAddressWanted = termsDialog.open;
     termsDialog.close();
