@@ -11,9 +11,12 @@ import (
 	"time"
 
 	"github.com/maya-kernel/reedwing/internal/audio"
+	"github.com/maya-kernel/reedwing/internal/catalogue"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/song"
+	"github.com/maya-kernel/reedwing/internal/ytmusic"
 )
 
 // recordingFinder remembers where it was asked to search.
@@ -28,6 +31,7 @@ type fixture struct {
 	handler   http.Handler
 	store     *links.Store
 	listeners *listeners.Listeners
+	settings  *settings.Store
 	places    song.Places
 }
 
@@ -49,12 +53,14 @@ func newFixture(t *testing.T, source audio.Source, listenerLimit int) *fixture {
 		t.Fatal(err)
 	}
 
-	fixture := &fixture{store: store, listeners: listeners.New(listenerLimit)}
+	fixture := &fixture{store: store, listeners: listeners.New(listenerLimit), settings: openSettings(t)}
 	mux := http.NewServeMux()
 	AddRoutes(mux, Options{
 		Version:   "test",
 		Links:     store,
 		Listeners: fixture.listeners,
+		Settings:  fixture.settings,
+		Catalogue: catalogue.New(ytmusic.At("http://127.0.0.1:1")),
 		Finder:    recordingFinder{&fixture.places},
 		Library:   library,
 	})
@@ -96,7 +102,7 @@ func TestALinksChoicesAreUsed(t *testing.T) {
 		t.Fatalf("answered %d %s", reply.Code, reply.Body)
 	}
 	reply := send(fixture.handler, http.MethodGet, "/links/mine", "", bearer(music))
-	if strings.TrimSpace(reply.Body.String()) != change {
+	if !strings.HasPrefix(reply.Body.String(), strings.TrimSuffix(change, "}")) {
 		t.Fatalf("answered %s", reply.Body)
 	}
 }

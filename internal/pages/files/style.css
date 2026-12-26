@@ -142,6 +142,38 @@ input[type="number"] {
   letter-spacing: .1em;
 }
 
+.switch {
+  appearance: none;
+  position: relative;
+  display: block;
+  width: 38px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--ink-quiet);
+  cursor: pointer;
+  transition: background var(--motion);
+}
+
+.switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+  transition: transform var(--motion);
+}
+
+.switch:checked {
+  background: var(--accent);
+}
+
+.switch:checked::after {
+  transform: translateX(16px);
+}
+
 .problem {
   color: var(--danger);
   font-size: 14px;

@@ -112,12 +112,20 @@
               <th class="optional">Searches</th>
               <th>Last used</th>
               <th>On</th>
+              <th aria-label="Abilities"></th>
               <th aria-label="Remove"></th>
             </tr>
           </thead>
           <tbody></tbody>
         </table>
         <p class="empty" id="no-links" hidden>No API keys yet. Make one for each person.</p>
+      </section>
+
+      <section class="box">
+        <header>
+          <h2>What people can use</h2>
+        </header>
+        <div id="abilities"></div>
       </section>
 
       <form class="box" id="settings">
@@ -141,6 +149,19 @@
     </form>
   </dialog>
 
+  <dialog id="exceptions">
+    <h2></h2>
+    <p>These switches are for this key only.</p>
+    <div class="ability-list"></div>
+    <form method="dialog" class="actions">
+      <button class="main">Done</button>
+    </form>
+  </dialog>
+
+  <template id="ability-switch">
+    <label class="setting"><span></span><input type="checkbox" class="switch" role="switch"></label>
+  </template>
+
   <template id="link-row">
     <tr>
       <td class="name"></td>
@@ -149,6 +170,7 @@
       <td class="places optional"></td>
       <td class="last-used"></td>
       <td class="tool"><input type="checkbox" class="switch" role="switch"></td>
+      <td class="tool"><button type="button" class="abilities"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.5"/><circle cx="8" cy="17" r="2.5"/></svg></button></td>
       <td class="tool"><button type="button" class="danger"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button></td>
     </tr>
   </template>

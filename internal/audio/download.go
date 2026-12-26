@@ -43,8 +43,9 @@ type download struct {
 	err         error
 
 	// Guarded by the library's mutex.
-	readers  int
-	lastUsed time.Time
+	readers      int
+	lastUsed     time.Time
+	isPassedOver bool
 }
 
 func newDownload(path string) *download {
@@ -57,14 +58,14 @@ func newDownload(path string) *download {
 }
 
 // run saves the source's audio and returns why it failed, if it did.
-func (download *download) run(ctx context.Context, source Source, videoID string, maxBytes int64) error {
-	err := download.save(ctx, source, videoID, maxBytes)
+func (download *download) run(ctx context.Context, source Source, id string, maxBytes int64) error {
+	err := download.save(ctx, source, id, maxBytes)
 	download.finish(err)
 	return err
 }
 
-func (download *download) save(ctx context.Context, source Source, videoID string, maxBytes int64) error {
-	body, size, err := source.OpenAudio(ctx, videoID)
+func (download *download) save(ctx context.Context, source Source, id string, maxBytes int64) error {
+	body, size, err := source.OpenAudio(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -181,6 +182,32 @@ func (download *download) isReady() bool {
 	default:
 		return false
 	}
+}
+
+// waitBriefly returns once the song can be read or has failed, or when time is up.
+func (download *download) waitBriefly(ctx context.Context, limit time.Duration) {
+	select {
+	case <-download.ready:
+	case <-time.After(limit):
+	case <-ctx.Done():
+	}
+}
+
+// waitForEither returns the first download that can be read. When neither can, it
+// returns the second.
+func waitForEither(ctx context.Context, first, second *download) *download {
+	select {
+	case <-first.ready:
+		if first.waitUntilReady(ctx) == nil {
+			return first
+		}
+	case <-second.ready:
+		if second.waitUntilReady(ctx) != nil && first.waitUntilReady(ctx) == nil {
+			return first
+		}
+	case <-ctx.Done():
+	}
+	return second
 }
 
 // waitUntilReady returns once the song can be read, or why it can't.

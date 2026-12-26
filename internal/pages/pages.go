@@ -13,7 +13,9 @@ const contentPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; 
 //go:embed files
 var files embed.FS
 
-var assets = []string{"style.css", "public.css", "public.js", "admin.css", "admin.js", "api.js", "logo.svg"}
+var assets = []string{
+	"style.css", "public.css", "public.js", "choices.js", "admin.css", "admin.js", "api.js", "names.js", "logo.svg",
+}
 
 // Public sends the page where people make and change their link.
 func Public(writer http.ResponseWriter, request *http.Request) {

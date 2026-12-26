@@ -109,6 +109,105 @@ legend,
   cursor: pointer;
 }
 
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chips label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-quiet);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--motion), color var(--motion);
+}
+
+.chips label:has(:checked) {
+  border-color: transparent;
+  background: var(--button);
+  color: var(--button-ink);
+}
+
+.chips label:has(:disabled) {
+  opacity: .45;
+  cursor: default;
+}
+
+.chips label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.chips input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+summary .label,
+.toggle .label {
+  flex: none;
+  margin: 0;
+}
+
+summary .chosen {
+  overflow: hidden;
+  margin-left: auto;
+  color: var(--ink-soft);
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+summary::after {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: -4px 4px 0 0;
+  border: solid var(--ink-quiet);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+  transition: transform var(--motion);
+}
+
+details[open] summary::after {
+  margin-top: 4px;
+  transform: rotate(225deg);
+}
+
+details .chips {
+  margin-top: 12px;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+}
+
 .card .main {
   width: 100%;
   height: 48px;
@@ -140,7 +239,13 @@ footer {
 }
 
 @media (pointer: coarse) {
-  .options label {
+  .options label,
+  .chips label {
     height: 44px;
+  }
+
+  summary,
+  .toggle {
+    min-height: 44px;
   }
 }

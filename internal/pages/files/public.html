@@ -78,9 +78,30 @@
       <legend>Where to search</legend>
       <div class="options">
         <label><input type="radio" name="places" value="music">YouTube Music</label>
-        <label><input type="radio" name="places" value="all" checked>Also YouTube</label>
+        <label><input type="radio" name="places" value="all" checked>Everywhere</label>
       </div>
+      <p class="hint">Everywhere adds YouTube, and SoundCloud for songs YouTube doesn't have.</p>
     </fieldset>
+    <fieldset class="abilities">
+      <legend>What your player gets</legend>
+      <div class="chips"></div>
+    </fieldset>
+    <fieldset class="home">
+      <legend>On Home</legend>
+      <div class="chips"></div>
+    </fieldset>
+    <details class="languages">
+      <summary>
+        <span class="label">Music languages</span>
+        <span class="chosen"></span>
+      </summary>
+      <p class="hint">Each adds a row to Home. Choose up to five.</p>
+      <div class="chips"></div>
+    </details>
+    <label class="toggle">
+      <span class="label">Hide explicit songs</span>
+      <input type="checkbox" class="switch" role="switch" name="hideExplicit">
+    </label>
   </template>
 </body>
 </html>

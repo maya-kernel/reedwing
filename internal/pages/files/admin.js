@@ -1,4 +1,5 @@
 import { copyText, send, showBriefly, showLasting } from "/assets/api.js";
+import { abilityNames } from "/assets/names.js";
 
 const refreshMs = 5000;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -6,7 +7,7 @@ const bytesPerGigabyte = 1024 ** 3;
 const megabytesPerGigabyte = 1024;
 
 const soundNames = { best: "Best", small: "Smaller" };
-const placeNames = { music: "YouTube Music", all: "Music and YouTube" };
+const placeNames = { music: "YouTube Music", all: "Everywhere" };
 const updateNotes = {
   updated: "yt-dlp · updated",
   newest: "yt-dlp · already the newest",
@@ -143,6 +144,8 @@ function show() {
   showFigures();
   showNewKey();
   showLinks();
+  showAbilities();
+  showExceptions();
   showSettings();
 }
 
@@ -231,6 +234,7 @@ function showLinks() {
     row.querySelector(".last-used").textContent = daysAgo(link.lastUsed);
     row.querySelector(".switch").checked = link.isOn;
     row.querySelector(".switch").setAttribute("aria-label", `${link.name} is on`);
+    row.querySelector(".abilities").setAttribute("aria-label", `What ${link.name} can use`);
     row.querySelector(".danger").setAttribute("aria-label", `Remove ${link.name}`);
   });
 }
@@ -238,7 +242,57 @@ function showLinks() {
 function addLinkActions(row, id) {
   const toggle = row.querySelector(".switch");
   toggle.addEventListener("change", () => change("PATCH", `/admin/links/${id}`, { isOn: toggle.checked }));
+  row.querySelector(".abilities").addEventListener("click", () => openExceptions(id));
   row.querySelector(".danger").addEventListener("click", () => askToRemove(id));
+}
+
+const isOnForAll = (ability) => !(state.settings.abilitiesOff ?? []).includes(ability);
+
+function showAbilities() {
+  showSwitches(element("#abilities"), isOnForAll, (ability, isOn) => {
+    const abilitiesOff = state.abilities.filter((other) => !(other === ability ? isOn : isOnForAll(other)));
+    change("PUT", "/admin/settings", { abilitiesOff });
+  });
+}
+
+let exceptionsFor;
+
+function openExceptions(id) {
+  exceptionsFor = id;
+  showExceptions();
+  element("#exceptions").showModal();
+}
+
+// A switch that says the same as the general one isn't an exception.
+function showExceptions() {
+  const link = state.links.find(({ id }) => id === exceptionsFor);
+  if (!link) {
+    element("#exceptions").close();
+    return;
+  }
+  element("#exceptions h2").textContent = `What ${link.name} can use`;
+  const exceptions = link.exceptions ?? {};
+  showSwitches(element("#exceptions .ability-list"), (ability) => exceptions[ability] ?? isOnForAll(ability), (ability, isOn) => {
+    const { [ability]: _, ...others } = exceptions;
+    const wanted = isOn === isOnForAll(ability) ? others : { ...others, [ability]: isOn };
+    change("PATCH", `/admin/links/${link.id}`, { exceptions: wanted });
+  });
+}
+
+function showSwitches(place, isOn, onChange) {
+  if (!place.hasChildNodes()) {
+    for (const ability of state.abilities) {
+      const row = element("#ability-switch").content.firstElementChild.cloneNode(true);
+      row.dataset.ability = ability;
+      row.querySelector("span").textContent = abilityNames[ability];
+      place.append(row);
+    }
+  }
+  for (const row of place.children) {
+    const toggle = row.querySelector("input");
+    toggle.checked = isOn(row.dataset.ability);
+    toggle.onchange = () => onChange(row.dataset.ability, toggle.checked);
+  }
 }
 
 function askToRemove(id) {

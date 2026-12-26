@@ -88,7 +88,7 @@ func TestWrongLengthFromTheSource(t *testing.T) {
 	})
 	t.Run("cut short", func(t *testing.T) {
 		source := &fakeSource{content: whole[:100_000], size: math.MaxInt64, endErr: io.ErrUnexpectedEOF}
-		stream, err := openLibrary(t, source, &fakeSource{}, 1<<30).Play(t.Context(), video, song.BestSound)
+		stream, err := openLibrary(t, source, &fakeSource{}, 1<<30).Play(t.Context(), onYouTube(video), song.BestSound)
 		if err != nil {
 			return // The end was noticed before anything was read.
 		}

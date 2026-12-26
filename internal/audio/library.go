@@ -20,14 +20,18 @@ const (
 	downloadTimeout = 5 * time.Minute
 	// Waiting and running together, for each kind.
 	maxUnfinished = 8
+
+	// A quick song normally starts within a second.
+	patience = 4 * time.Second
 )
 
 // ErrBusy means too many songs are loading already.
 var ErrBusy = errors.New("too many songs are loading")
 
-// Source fetches a video's audio. The size is -1 when unknown.
+// Source fetches a song's audio by the id it has where it comes from. The size is -1
+// when unknown.
 type Source interface {
-	OpenAudio(ctx context.Context, videoID string) (io.ReadCloser, int64, error)
+	OpenAudio(ctx context.Context, id string) (io.ReadCloser, int64, error)
 }
 
 type kind string
@@ -39,11 +43,13 @@ const (
 	better kind = "better"
 	// small starts as slowly as better, and uses less than half the data.
 	small kind = "small"
+	// cloud is the only kind there is of a song on SoundCloud.
+	cloud kind = "cloud"
 )
 
 type songKey struct {
-	kind    kind
-	videoID string
+	kind kind
+	id   string
 }
 
 // Options configures a Library.
@@ -51,9 +57,11 @@ type Options struct {
 	// Folder is emptied on start: its files are temporary.
 	Folder   string
 	MaxBytes int64
-	Quick    Source
-	Better   Source
-	Small    Source
+	// The first three are for YouTube.
+	Quick      Source
+	Better     Source
+	Small      Source
+	SoundCloud Source
 	// QuickMaxBytes is the longest song Quick can deliver whole. Longer ones come
 	// from the other sources. 0 means any length.
 	QuickMaxBytes int64
@@ -92,12 +100,14 @@ func Open(options Options) (*Library, error) {
 	quickSlots, slowSlots := make(chan struct{}, 4), make(chan struct{}, 2)
 	ctx, stop := context.WithCancel(context.Background())
 	return &Library{
-		options:   options,
-		ctx:       ctx,
-		stop:      stop,
-		slots:     map[kind]chan struct{}{quick: quickSlots, better: slowSlots, small: slowSlots},
-		sources:   map[kind]Source{quick: options.Quick, better: options.Better, small: options.Small},
-		limits:    map[kind]int64{quick: quickLimit, better: maxSongBytes, small: maxSongBytes},
+		options: options,
+		ctx:     ctx,
+		stop:    stop,
+		slots:   map[kind]chan struct{}{quick: quickSlots, better: slowSlots, small: slowSlots, cloud: slowSlots},
+		sources: map[kind]Source{
+			quick: options.Quick, better: options.Better, small: options.Small, cloud: options.SoundCloud,
+		},
+		limits:    map[kind]int64{quick: quickLimit, better: maxSongBytes, small: maxSongBytes, cloud: maxSongBytes},
 		maxBytes:  options.MaxBytes,
 		downloads: map[songKey]*download{},
 	}, nil
@@ -126,54 +136,99 @@ func (library *Library) UsedBytes() int64 {
 }
 
 // Prepare gets a song ready before it is needed. It returns at once.
-func (library *Library) Prepare(videoID string, sound song.Sound) error {
+func (library *Library) Prepare(address song.Address, sound song.Sound) error {
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 
-	if library.downloads[songKey{quick, videoID}] != nil {
+	if library.downloads[tappedKey(address)] != nil {
 		return nil
 	}
-	_, err := library.findOrStart(songKey{preparedKind(sound), videoID})
+	_, err := library.findOrStart(preparedKey(address, sound))
 	return err
 }
 
 // Play returns a song's audio once it can be read. The caller closes it.
-func (library *Library) Play(ctx context.Context, videoID string, sound song.Sound) (*Stream, error) {
-	key, first, err := library.choose(videoID, sound)
+func (library *Library) Play(ctx context.Context, address song.Address, sound song.Sound) (*Stream, error) {
+	key, first, err := library.choose(address, sound)
 	if err != nil {
 		return nil, err
 	}
-	stream, firstErr := library.stream(ctx, key, first)
-	if firstErr == nil || ctx.Err() != nil {
-		return stream, firstErr
+	return library.streamOrBackup(ctx, key, first, address, sound)
+}
+
+// Download returns a song's audio to be kept, so it is never the quick kind while there
+// is another. The caller closes it.
+func (library *Library) Download(ctx context.Context, address song.Address, sound song.Sound) (*Stream, error) {
+	key := preparedKey(address, sound)
+	chosen, err := library.reserve(key)
+	if err != nil {
+		return nil, err
+	}
+	return library.streamOrBackup(ctx, key, chosen, address, sound)
+}
+
+// streamOrBackup uses the other kind of a song when the chosen one fails, or when it
+// should be quick and isn't.
+func (library *Library) streamOrBackup(
+	ctx context.Context, key songKey, chosen *download, address song.Address, sound song.Sound,
+) (*Stream, error) {
+	backupKey := tappedKey(address)
+	if key == backupKey {
+		backupKey = preparedKey(address, sound)
+	}
+	if key == backupKey {
+		return library.stream(ctx, key, chosen)
 	}
 
-	backupKey := songKey{quick, videoID}
 	if key.kind == quick {
-		backupKey.kind = preparedKind(sound)
+		chosen.waitBriefly(ctx, patience)
 	}
+	if key.kind != quick || chosen.isReady() {
+		stream, err := library.stream(ctx, key, chosen)
+		if err == nil || ctx.Err() != nil {
+			return stream, err
+		}
+		backup, backupErr := library.reserve(backupKey)
+		if backupErr == nil {
+			stream, backupErr = library.stream(ctx, backupKey, backup)
+		}
+		if backupErr != nil {
+			return nil, errors.Join(err, backupErr)
+		}
+		return stream, nil
+	}
+
 	backup, err := library.reserve(backupKey)
 	if err != nil {
-		return nil, errors.Join(firstErr, err)
+		return library.stream(ctx, key, chosen)
 	}
-	stream, err = library.stream(ctx, backupKey, backup)
-	if err != nil {
-		return nil, errors.Join(firstErr, err)
+	if waitForEither(ctx, chosen, backup) == chosen {
+		library.release(backup)
+		return library.stream(ctx, key, chosen)
 	}
-	return stream, nil
+	library.passOver(chosen)
+	return library.stream(ctx, backupKey, backup)
+}
+
+// passOver releases a download that lost to its backup. Whoever plays the backup must
+// keep getting it, so this one isn't chosen again while the backup is there.
+func (library *Library) passOver(loser *download) {
+	library.mutex.Lock()
+	loser.isPassedOver = true
+	library.mutex.Unlock()
+	library.release(loser)
 }
 
 // choose picks the file to play and reserves it. A quick file already in use wins,
 // so a player asking for the next piece of a song keeps getting the same file.
-func (library *Library) choose(videoID string, sound song.Sound) (songKey, *download, error) {
+func (library *Library) choose(address song.Address, sound song.Sound) (songKey, *download, error) {
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 
-	key := songKey{quick, videoID}
-	preparedKey := songKey{preparedKind(sound), videoID}
-	prepared := library.downloads[preparedKey]
-	if library.downloads[key] == nil && prepared != nil && prepared.isReady() {
-		key = preparedKey
+	key, comingKey := tappedKey(address), preparedKey(address, sound)
+	tapped, coming := library.downloads[key], library.downloads[comingKey]
+	if (tapped == nil || tapped.isPassedOver) && coming != nil && coming.isReady() {
+		key = comingKey
 	}
 
 	chosen, err := library.findOrStart(key)
@@ -219,7 +274,7 @@ func (library *Library) stream(ctx context.Context, key songKey, source *downloa
 	}
 	return &Stream{
 		ContentType: source.contentType,
-		Version:     fmt.Sprintf("%s-%s-%d", key.kind, key.videoID, source.size),
+		Version:     fmt.Sprintf("%s-%s-%d", key.kind, key.id, source.size),
 		ctx:         ctx,
 		download:    source,
 		file:        file,
@@ -262,12 +317,12 @@ func (library *Library) fetch(key songKey, target *download) {
 
 	ctx, cancel := context.WithTimeout(library.ctx, downloadTimeout)
 	defer cancel()
-	err := target.run(ctx, library.sources[key.kind], key.videoID, library.limits[key.kind])
+	err := target.run(ctx, library.sources[key.kind], key.id, library.limits[key.kind])
 
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 	if err != nil {
-		slog.Warn("could not fetch a song", "kind", key.kind, "video", key.videoID, "error", err)
+		slog.Warn("could not fetch a song", "kind", key.kind, "id", key.id, "error", err)
 		library.forget(key, target)
 		return
 	}
@@ -322,11 +377,23 @@ func (library *Library) countUnfinished(kind kind) int {
 	return count
 }
 
-// preparedKind is what a listener's coming songs are fetched as. A song they tap
-// always starts as quick, whatever they chose: the others take seconds to start.
-func preparedKind(sound song.Sound) kind {
-	if sound == song.SmallSound {
-		return small
+// tappedKey is what a song someone taps starts as, whatever sound they chose: the other
+// kinds take seconds to start.
+func tappedKey(address song.Address) songKey {
+	if address.Place == song.SoundCloud {
+		return songKey{cloud, address.ID}
 	}
-	return better
+	return songKey{quick, address.ID}
+}
+
+// preparedKey is what a listener's coming songs are fetched as.
+func preparedKey(address song.Address, sound song.Sound) songKey {
+	switch {
+	case address.Place == song.SoundCloud:
+		return songKey{cloud, address.ID}
+	case sound == song.SmallSound:
+		return songKey{small, address.ID}
+	default:
+		return songKey{better, address.ID}
+	}
 }

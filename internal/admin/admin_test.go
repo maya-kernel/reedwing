@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/audio"
 	"github.com/maya-kernel/reedwing/internal/checkup"
 	"github.com/maya-kernel/reedwing/internal/links"
@@ -355,6 +356,25 @@ func TestTheSessionStaysOnHTTPSWhenAProxyUsesIt(t *testing.T) {
 		cookies := reply.Result().Cookies()
 		if len(cookies) != 1 || cookies[0].Secure != want {
 			t.Errorf("%q gave %v", scheme, cookies)
+		}
+	}
+}
+
+func TestExceptionsForOneKey(t *testing.T) {
+	fixture := newFixture(t)
+	fixture.signIn(t)
+	link := fixture.options.Links.All()[0]
+
+	answer := fixture.send(http.MethodPatch, "/admin/links/"+link.ID, `{"exceptions":{"radio":false}}`, nil)
+	if answer.Code != http.StatusNoContent {
+		t.Fatalf("answered %d %s", answer.Code, answer.Body)
+	}
+	if isOn, isException := fixture.options.Links.All()[0].Exceptions[ability.Radio]; isOn || !isException {
+		t.Error("the exception wasn't kept")
+	}
+	for _, body := range []string{`{}`, `{"exceptions":{"teleport":true}}`} {
+		if answer := fixture.send(http.MethodPatch, "/admin/links/"+link.ID, body, nil); answer.Code != http.StatusBadRequest {
+			t.Errorf("%s answered %d", body, answer.Code)
 		}
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/audio"
 	"github.com/maya-kernel/reedwing/internal/checkup"
 	"github.com/maya-kernel/reedwing/internal/links"
@@ -83,7 +84,7 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("DELETE /admin/session", admin.signOut)
 	handle("GET /admin/state", admin.requireSession(admin.state))
 	handle("POST /admin/links", admin.requireSession(admin.createLink))
-	handle("PATCH /admin/links/{id}", admin.requireSession(admin.switchLink))
+	handle("PATCH /admin/links/{id}", admin.requireSession(admin.changeLink))
 	handle("DELETE /admin/links/{id}", admin.requireSession(admin.removeLink))
 	handle("PUT /admin/settings", admin.requireSession(admin.saveSettings))
 	handle("POST /admin/test-song", admin.requireSession(admin.playTestSong))
@@ -171,18 +172,21 @@ type linkRow struct {
 	Choices  song.Choices `json:"choices"`
 	LastUsed string       `json:"lastUsed"`
 	IsOn     bool         `json:"isOn"`
+	// Exceptions are this key's own switches.
+	Exceptions ability.Exceptions `json:"exceptions"`
 }
 
 func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 	rows := []linkRow{}
 	for _, link := range admin.options.Links.All() {
 		rows = append(rows, linkRow{
-			ID:       link.ID,
-			Name:     link.Name,
-			KeyStart: link.KeyStart,
-			Choices:  link.Choices,
-			LastUsed: link.LastUsed,
-			IsOn:     !link.IsOff,
+			ID:         link.ID,
+			Name:       link.Name,
+			KeyStart:   link.KeyStart,
+			Choices:    link.Choices,
+			LastUsed:   link.LastUsed,
+			IsOn:       !link.IsOff,
+			Exceptions: link.Exceptions,
 		})
 	}
 
@@ -193,6 +197,7 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"update":    admin.options.Updater.State(),
 		"settings":  admin.options.Settings.Current(),
 		"links":     rows,
+		"abilities": ability.All(),
 	})
 }
 
@@ -206,24 +211,35 @@ func (admin *admin) createLink(writer http.ResponseWriter, _ *http.Request) {
 	reply.JSON(writer, http.StatusCreated, map[string]string{"id": link.ID, "key": key})
 }
 
-func (admin *admin) switchLink(writer http.ResponseWriter, request *http.Request) {
+// changeLink takes one change at a time.
+func (admin *admin) changeLink(writer http.ResponseWriter, request *http.Request) {
 	var wanted struct {
-		IsOn *bool `json:"isOn"`
+		IsOn       *bool               `json:"isOn"`
+		Exceptions *ability.Exceptions `json:"exceptions"`
 	}
 	if !reply.Read(writer, request, &wanted) {
 		return
 	}
-	if wanted.IsOn == nil {
-		reply.Error(writer, http.StatusBadRequest, "invalid_body", "Say whether the link is on.")
-		return
-	}
 
 	linkID := request.PathValue("id")
-	err := admin.options.Links.SwitchOn(linkID, *wanted.IsOn)
-	if err == nil && !*wanted.IsOn {
+	switch {
+	case wanted.IsOn != nil:
+		writeOutcome(writer, admin.switchLink(linkID, *wanted.IsOn))
+	case wanted.Exceptions != nil:
+		writeOutcome(writer, admin.options.Links.SetExceptions(linkID, *wanted.Exceptions))
+	default:
+		reply.Error(writer, http.StatusBadRequest, "invalid_body", "Say what to change.")
+	}
+}
+
+func (admin *admin) switchLink(linkID string, isOn bool) error {
+	if err := admin.options.Links.SwitchOn(linkID, isOn); err != nil {
+		return err
+	}
+	if !isOn {
 		admin.options.Listeners.Stop(linkID)
 	}
-	writeOutcome(writer, err)
+	return nil
 }
 
 func (admin *admin) removeLink(writer http.ResponseWriter, request *http.Request) {
@@ -278,6 +294,8 @@ func writeOutcome(writer http.ResponseWriter, err error) {
 		reply.Error(writer, http.StatusBadRequest, "invalid_address", "Use an address like https://music.example.com.")
 	case errors.Is(err, settings.ErrListeners):
 		reply.Error(writer, http.StatusBadRequest, "invalid_listeners", "Use a number from 1 to 100.")
+	case errors.Is(err, ability.ErrUnknown):
+		reply.Error(writer, http.StatusBadRequest, "invalid_ability", "Reedwing can't do this.")
 	case errors.Is(err, settings.ErrCache):
 		reply.Error(writer, http.StatusBadRequest, "invalid_cache", "Use a size from 0.1 to 1000 GB.")
 	default:

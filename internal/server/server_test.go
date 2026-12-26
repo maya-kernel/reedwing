@@ -15,6 +15,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/reply"
+	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/song"
 )
 
@@ -40,6 +41,17 @@ func (source fakeSource) OpenAudio(context.Context, string) (io.ReadCloser, int6
 	return io.NopCloser(bytes.NewReader(songBytes)), int64(len(songBytes)), nil
 }
 
+func openSettings(t *testing.T) *settings.Store {
+	t.Helper()
+	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"), settings.Settings{
+		PublicAddress: "http://127.0.0.1:26800", MaxListeners: 5, CacheMegabytes: 2048,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store
+}
+
 func newHandler(t *testing.T, source fakeSource) http.Handler {
 	t.Helper()
 	library, err := audio.Open(audio.Options{
@@ -62,6 +74,7 @@ func newHandler(t *testing.T, source fakeSource) http.Handler {
 		Version:   "test",
 		Links:     store,
 		Listeners: listeners.New(5),
+		Settings:  openSettings(t),
 		Finder:    fakeFinder{},
 		Library:   library,
 	})

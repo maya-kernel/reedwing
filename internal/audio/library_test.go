@@ -70,9 +70,13 @@ func openLibrary(t *testing.T, quickSource, betterSource Source, maxBytes int64)
 	return library
 }
 
+func onYouTube(videoID string) song.Address {
+	return song.Address{Place: song.YouTube, ID: videoID}
+}
+
 func play(t *testing.T, library *Library, videoID string) *Stream {
 	t.Helper()
-	stream, err := library.Play(t.Context(), videoID, song.BestSound)
+	stream, err := library.Play(t.Context(), onYouTube(videoID), song.BestSound)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +148,7 @@ func TestPreparedSongPlaysTheBetterFile(t *testing.T) {
 	betterSource := &fakeSource{content: songOf('b'), size: unknownSize}
 	library := openLibrary(t, quickSource, betterSource, 1<<30)
 
-	if err := library.Prepare(video, song.BestSound); err != nil {
+	if err := library.Prepare(onYouTube(video), song.BestSound); err != nil {
 		t.Fatal(err)
 	}
 	waitUntilFinished(t, library, songKey{better, video})
@@ -167,7 +171,7 @@ func TestPlayingKeepsItsFileWhenABetterOneArrives(t *testing.T) {
 	betterSource := &fakeSource{content: songOf('b'), size: unknownSize, gate: gate}
 	library := openLibrary(t, quickSource, betterSource, 1<<30)
 
-	if err := library.Prepare(video, song.BestSound); err != nil {
+	if err := library.Prepare(onYouTube(video), song.BestSound); err != nil {
 		t.Fatal(err)
 	}
 	first := play(t, library, video)
@@ -229,7 +233,7 @@ func TestBrokenSongsAreNotKept(t *testing.T) {
 	for name, source := range cases {
 		t.Run(name, func(t *testing.T) {
 			library := openLibrary(t, source, &fakeSource{openErr: errors.New("stopped")}, 1<<30)
-			if stream, err := library.Play(t.Context(), video, song.BestSound); err == nil {
+			if stream, err := library.Play(t.Context(), onYouTube(video), song.BestSound); err == nil {
 				if _, err := io.ReadAll(stream); err == nil {
 					t.Error("played a broken song without an error")
 				}
@@ -271,11 +275,11 @@ func TestTooManySongsAtOnceIsRefused(t *testing.T) {
 	library := openLibrary(t, &fakeSource{}, source, 1<<30)
 
 	for index := range maxUnfinished {
-		if err := library.Prepare(string(rune('a'+index))+"bcdefghijk", song.BestSound); err != nil {
+		if err := library.Prepare(onYouTube(string(rune('a'+index))+"bcdefghijk"), song.BestSound); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := library.Prepare("onetoomany0", song.BestSound); !errors.Is(err, ErrBusy) {
+	if err := library.Prepare(onYouTube("onetoomany0"), song.BestSound); !errors.Is(err, ErrBusy) {
 		t.Fatalf("got %v", err)
 	}
 }
@@ -313,12 +317,12 @@ func TestSmallSound(t *testing.T) {
 	}
 	t.Cleanup(library.Close)
 
-	if err := library.Prepare(video, song.SmallSound); err != nil {
+	if err := library.Prepare(onYouTube(video), song.SmallSound); err != nil {
 		t.Fatal(err)
 	}
 	waitUntilFinished(t, library, songKey{small, video})
 	for sound, want := range map[song.Sound]*fakeSource{song.SmallSound: smallSource, song.BestSound: quickSource} {
-		stream, err := library.Play(t.Context(), video, sound)
+		stream, err := library.Play(t.Context(), onYouTube(video), sound)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,4 +355,62 @@ func TestLessSpaceDeletesSongsAtOnce(t *testing.T) {
 	if used := library.UsedBytes(); used != 0 {
 		t.Fatalf("still uses %d bytes", used)
 	}
+}
+
+func TestASlowSongIsFetchedTheOtherWayToo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := make(chan struct{})
+		quickSource := &stuckSource{gate: gate, content: songOf('q')}
+		betterSource := &fakeSource{content: songOf('b'), size: int64(len(songOf('b')))}
+		library := openLibrary(t, quickSource, betterSource, 1<<30)
+
+		stream := play(t, library, video)
+		read, err := io.ReadAll(stream)
+		stream.Close()
+		if err != nil || !bytes.Equal(read, songOf('b')) {
+			t.Fatalf("read %d bytes, error %v", len(read), err)
+		}
+
+		// The slow one arrives after all, but this song goes on from the same file.
+		close(gate)
+		waitUntilFinished(t, library, songKey{quick, video})
+		again := play(t, library, video)
+		defer again.Close()
+		if again.Version != stream.Version {
+			t.Errorf("went on with %s instead of %s", again.Version, stream.Version)
+		}
+	})
+}
+
+// stuckSource doesn't answer before its gate opens.
+type stuckSource struct {
+	gate    chan struct{}
+	content []byte
+}
+
+func (source *stuckSource) OpenAudio(ctx context.Context, _ string) (io.ReadCloser, int64, error) {
+	select {
+	case <-source.gate:
+		return io.NopCloser(bytes.NewReader(source.content)), int64(len(source.content)), nil
+	case <-ctx.Done():
+		return nil, 0, ctx.Err()
+	}
+}
+
+func TestADownloadWaitsForTheBetterFile(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		gate := make(chan struct{})
+		betterSource := &stuckSource{gate: gate, content: songOf('b')}
+		library := openLibrary(t, &fakeSource{content: songOf('q'), size: int64(len(songOf('q')))}, betterSource, 1<<30)
+		time.AfterFunc(20*time.Second, func() { close(gate) })
+
+		stream, err := library.Download(t.Context(), onYouTube(video), song.BestSound)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer stream.Close()
+		if read, err := io.ReadAll(stream); err != nil || !bytes.Equal(read, songOf('b')) {
+			t.Fatalf("read %d bytes, error %v", len(read), err)
+		}
+	})
 }

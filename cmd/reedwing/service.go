@@ -6,6 +6,7 @@ import (
 
 	"github.com/maya-kernel/reedwing/internal/admin"
 	"github.com/maya-kernel/reedwing/internal/audio"
+	"github.com/maya-kernel/reedwing/internal/catalogue"
 	"github.com/maya-kernel/reedwing/internal/checkup"
 	"github.com/maya-kernel/reedwing/internal/finder"
 	"github.com/maya-kernel/reedwing/internal/lavalink"
@@ -14,7 +15,10 @@ import (
 	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/server"
 	"github.com/maya-kernel/reedwing/internal/settings"
+	"github.com/maya-kernel/reedwing/internal/skips"
+	"github.com/maya-kernel/reedwing/internal/stations"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
+	"github.com/maya-kernel/reedwing/internal/ytmusic"
 )
 
 const (
@@ -63,6 +67,7 @@ func openService(environment environment) (*service, error) {
 		Quick:         catalogues,
 		Better:        program.Best(),
 		Small:         program.Small(),
+		SoundCloud:    program.SoundCloud(),
 		QuickMaxBytes: lavalink.MaxAudioBytes,
 	})
 	if err != nil {
@@ -76,8 +81,12 @@ func openService(environment environment) (*service, error) {
 		Version:   version,
 		Links:     linkStore,
 		Listeners: listening,
-		Finder:    finder.New(catalogues, program),
+		Settings:  settingStore,
+		Finder:    finder.New(catalogues, program, program.SoundCloud()),
 		Library:   library,
+		Catalogue: catalogue.New(ytmusic.New()),
+		Skips:     skips.New(),
+		Stations:  stations.New(),
 	})
 	admin.AddRoutes(mux, admin.Options{
 		Account:   account,

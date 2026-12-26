@@ -3,18 +3,22 @@ package server
 
 import (
 	"context"
-	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/audio"
+	"github.com/maya-kernel/reedwing/internal/catalogue"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/reply"
+	"github.com/maya-kernel/reedwing/internal/settings"
+	"github.com/maya-kernel/reedwing/internal/skips"
 	"github.com/maya-kernel/reedwing/internal/song"
+	"github.com/maya-kernel/reedwing/internal/stations"
 )
 
 const (
@@ -32,8 +36,12 @@ type Options struct {
 	Version   string
 	Links     *links.Store
 	Listeners *listeners.Listeners
+	Settings  *settings.Store
 	Finder    Finder
 	Library   *audio.Library
+	Catalogue *catalogue.Catalogue
+	Skips     *skips.Client
+	Stations  *stations.Client
 }
 
 type server struct {
@@ -47,8 +55,8 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	mux.HandleFunc("GET /health", server.health)
 	mux.HandleFunc("GET /manifest", server.manifest)
 	mux.Handle("POST /v1/match", server.requireLink(server.match))
-	mux.Handle("POST /v1/prepare/{id}", server.requireLink(server.prepare))
-	mux.Handle("GET /v1/stream/{id}", server.requireLink(server.stream))
+	server.addPlaybackRoutes(mux)
+	server.addCatalogueRoutes(mux)
 
 	mux.HandleFunc("GET /configure", pages.Public)
 	mux.HandleFunc("GET /{key}/manifest.json", server.openLink)
@@ -60,13 +68,26 @@ func (server *server) health(writer http.ResponseWriter, _ *http.Request) {
 	reply.JSON(writer, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (server *server) manifest(writer http.ResponseWriter, _ *http.Request) {
+// manifest needs no key. One that comes along gets only what it may use.
+func (server *server) manifest(writer http.ResponseWriter, request *http.Request) {
+	abilities := ability.Granted(server.options.Settings.Current().AbilitiesOff, nil)
+	if link, err := server.options.Links.Find(keyFrom(request)); err == nil {
+		abilities = server.usable(link)
+	}
+	server.writeManifest(writer, abilities)
+}
+
+func (server *server) writeManifest(writer http.ResponseWriter, abilities []ability.Ability) {
+	capabilities := []string{"match", "prepare", "stream"}
+	for _, ability := range abilities {
+		capabilities = append(capabilities, string(ability))
+	}
 	reply.JSON(writer, http.StatusOK, map[string]any{
 		"id":           "reedwing",
 		"name":         "Reedwing",
 		"version":      server.options.Version,
 		"contract":     contractVersion,
-		"capabilities": []string{"match", "prepare", "stream"},
+		"capabilities": capabilities,
 		// Players keep the picture, so a new version gives it a new address.
 		"logo": "/assets/logo.svg?v=" + server.options.Version,
 	})
@@ -94,51 +115,6 @@ func (server *server) match(writer http.ResponseWriter, request *http.Request, l
 	reply.JSON(writer, http.StatusOK, map[string]any{"candidates": candidates})
 }
 
-func (server *server) prepare(writer http.ResponseWriter, request *http.Request, link links.Link) {
-	videoID, isValid := song.VideoFromID(request.PathValue("id"))
-	if !isValid {
-		writeUnknownSong(writer)
-		return
-	}
-	if err := server.options.Library.Prepare(videoID, link.Choices.Sound); err != nil {
-		writePlaybackError(writer, err)
-		return
-	}
-	writer.WriteHeader(http.StatusAccepted)
-}
-
-func (server *server) stream(writer http.ResponseWriter, request *http.Request, link links.Link) {
-	videoID, isValid := song.VideoFromID(request.PathValue("id"))
-	if !isValid {
-		writeUnknownSong(writer)
-		return
-	}
-
-	ctx, done, isAllowed := server.options.Listeners.Start(request.Context(), link.ID)
-	if !isAllowed {
-		writeBusy(writer, "Too many people are listening right now. Try again later.")
-		return
-	}
-	defer done()
-
-	server.markUsed(link)
-	stream, err := server.options.Library.Play(ctx, videoID, link.Choices.Sound)
-	if ctx.Err() != nil && err != nil {
-		return
-	}
-	if err != nil {
-		writePlaybackError(writer, err)
-		return
-	}
-	defer stream.Close()
-
-	headers := writer.Header()
-	headers.Set("Content-Type", stream.ContentType)
-	headers.Set("ETag", `"`+stream.Version+`"`)
-	headers.Set("Cache-Control", "private, no-store")
-	http.ServeContent(writer, request, "", time.Time{}, stream)
-}
-
 func (server *server) markUsed(link links.Link) {
 	if err := server.options.Links.MarkUsed(link); err != nil {
 		slog.Warn("could not note that a link was used", "error", err)
@@ -151,12 +127,7 @@ type linkHandler func(writer http.ResponseWriter, request *http.Request, link li
 // that can't send headers.
 func (server *server) requireLink(next linkHandler) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
-		key, isBearer := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer ")
-		if !isBearer {
-			key = request.URL.Query().Get("access_token")
-		}
-
-		link, err := server.options.Links.Find(key)
+		link, err := server.options.Links.Find(keyFrom(request))
 		if err != nil {
 			writeUnauthorized(writer)
 			return
@@ -165,16 +136,11 @@ func (server *server) requireLink(next linkHandler) http.Handler {
 	})
 }
 
-func writePlaybackError(writer http.ResponseWriter, err error) {
-	if errors.Is(err, audio.ErrBusy) {
-		writeBusy(writer, "Too many songs are loading. Try again shortly.")
-		return
+func keyFrom(request *http.Request) string {
+	if key, isBearer := strings.CutPrefix(request.Header.Get("Authorization"), "Bearer "); isBearer {
+		return key
 	}
-	reply.Error(writer, http.StatusBadGateway, "playback_failed", "This song can't be played right now.")
-}
-
-func writeUnknownSong(writer http.ResponseWriter) {
-	reply.Error(writer, http.StatusNotFound, "not_found", "There is no song with this id.")
+	return request.URL.Query().Get("access_token")
 }
 
 func writeUnauthorized(writer http.ResponseWriter) {

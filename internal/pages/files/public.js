@@ -1,4 +1,5 @@
 import { copyText, send, showBriefly } from "/assets/api.js";
+import { readChoices, showChoices } from "/assets/choices.js";
 
 const shownKeyLength = 6;
 
@@ -16,6 +17,7 @@ function start() {
     place.replaceWith(document.querySelector("#choices").content.cloneNode(true));
   }
   createForm.addEventListener("submit", createLink);
+  createForm.elements.key.addEventListener("change", showWhatTheKeyAllows);
   changeForm.addEventListener("submit", saveChanges);
   copyButton.addEventListener("click", copyLink);
 
@@ -40,6 +42,22 @@ function showCreateForm() {
   key.value = decodeURIComponent(location.hash.slice(1));
   createForm.hidden = false;
   (key.value ? name : key).focus();
+  showWhatTheKeyAllows();
+}
+
+// Until there is a working key, only the choices every key has can be shown.
+async function showWhatTheKeyAllows() {
+  const key = createForm.elements.key.value.trim();
+  const choices = readChoices(createForm);
+  let details = { abilities: [], languages: [] };
+  try {
+    if (key) details = await send("GET", "/links/mine", { key });
+  } catch {
+    // Sending the form says what is wrong with the key.
+  }
+  if (createForm.elements.key.value.trim() !== key) return;
+  showChoices(createForm, { ...details, choices });
+  createForm.querySelector(".toggle").hidden = !details.languages.length;
 }
 
 async function createLink(event) {
@@ -60,15 +78,14 @@ async function createLink(event) {
 
 async function openLink(key) {
   try {
-    const { name, choices } = await send("GET", "/links/mine", { key });
+    const details = await send("GET", "/links/mine", { key });
     lead.textContent = "Your link";
-    showLink(key, name);
+    showLink(key, details.name);
     // The form below shows the name and the choices already.
     document.querySelector("#link-name").hidden = true;
     document.querySelector("#later").hidden = true;
-    changeForm.elements.name.value = name;
-    changeForm.elements.sound.value = choices.sound;
-    changeForm.elements.places.value = choices.places;
+    changeForm.elements.name.value = details.name;
+    showChoices(changeForm, details);
     changeForm.hidden = false;
   } catch (error) {
     const isGone = error.code === "unauthorized";
@@ -107,11 +124,7 @@ async function copyLink() {
 }
 
 function readForm(form) {
-  const { name, sound, places } = form.elements;
-  return {
-    name: name.value.trim(),
-    choices: { sound: sound.value, places: places.value },
-  };
+  return { name: form.elements.name.value.trim(), choices: readChoices(form) };
 }
 
 // Keeps a form from being sent twice and shows what went wrong.

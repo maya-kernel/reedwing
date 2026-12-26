@@ -4,9 +4,12 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/links"
+	"github.com/maya-kernel/reedwing/internal/music"
 	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -25,15 +28,37 @@ func (server *server) openLink(writer http.ResponseWriter, request *http.Request
 		pages.Public(writer, request)
 		return
 	}
-	if _, err := server.options.Links.Find(request.PathValue("key")); err != nil {
+	link, err := server.options.Links.Find(request.PathValue("key"))
+	if err != nil {
 		writeUnauthorized(writer)
 		return
 	}
-	server.manifest(writer, request)
+	server.writeManifest(writer, server.usable(link))
 }
 
+// showLink also says what there is to choose from: the host may have switched things off.
 func (server *server) showLink(writer http.ResponseWriter, _ *http.Request, link links.Link) {
-	reply.JSON(writer, http.StatusOK, linkDetails{Name: link.Name, Choices: link.Choices})
+	reply.JSON(writer, http.StatusOK, struct {
+		linkDetails
+		Abilities []ability.Ability `json:"abilities"`
+		Languages []music.Language  `json:"languages"`
+	}{
+		linkDetails: linkDetails{Name: link.Name, Choices: link.Choices},
+		Abilities:   server.granted(link),
+		Languages:   music.Languages(),
+	})
+}
+
+// granted returns what the host lets a link use.
+func (server *server) granted(link links.Link) []ability.Ability {
+	return ability.Granted(server.options.Settings.Current().AbilitiesOff, link.Exceptions)
+}
+
+// usable returns what is left once the listener's own choices count too.
+func (server *server) usable(link links.Link) []ability.Ability {
+	return ability.Without(server.granted(link), func(ability ability.Ability) bool {
+		return slices.Contains(link.Choices.AbilitiesOff, ability)
+	})
 }
 
 func (server *server) updateLink(writer http.ResponseWriter, request *http.Request, link links.Link) {

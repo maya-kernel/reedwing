@@ -4,6 +4,8 @@ package finder
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -15,6 +17,9 @@ const (
 	maxCandidates = 5
 	// Room kept for ordinary YouTube, which has songs YouTube Music lacks.
 	maxFromMusic = 3
+	// Room kept for SoundCloud, when YouTube doesn't seem to have the song.
+	maxFromCloud = 2
+	cloudTimeout = 7 * time.Second
 
 	// A search normally takes under a second. After a quiet spell the first one can
 	// hang on a connection that has gone dead, while a second one goes through.
@@ -27,33 +32,69 @@ type Catalogues interface {
 	Search(ctx context.Context, catalogue lavalink.Catalogue, text string) ([]song.Candidate, error)
 }
 
-// Backup searches when the catalogues can't.
-type Backup interface {
+// Searcher searches one place.
+type Searcher interface {
 	Search(ctx context.Context, text string) ([]song.Candidate, error)
 }
 
 // Finder looks for songs.
 type Finder struct {
 	catalogues Catalogues
-	backup     Backup
+	// backup searches YouTube when the catalogues can't.
+	backup Searcher
+	cloud  Searcher
 }
 
 // New makes a finder.
-func New(catalogues Catalogues, backup Backup) *Finder {
-	return &Finder{catalogues: catalogues, backup: backup}
+func New(catalogues Catalogues, backup, cloud Searcher) *Finder {
+	return &Finder{catalogues: catalogues, backup: backup, cloud: cloud}
 }
 
-// Find returns up to five candidates, the most likely first.
+// Find returns up to five candidates, the most likely first. SoundCloud is only asked
+// when YouTube doesn't seem to have the song.
 func (finder *Finder) Find(ctx context.Context, query song.Query, places song.Places) ([]song.Candidate, error) {
 	text := query.SearchText()
 	if places == song.MusicOnly {
 		found, err := finder.search(ctx, lavalink.YouTubeMusic, text)
 		return merge(found, nil), err
 	}
-	return finder.findEverywhere(ctx, text)
+
+	found, err := finder.findOnYouTube(ctx, text)
+	if slices.ContainsFunc(found, func(candidate song.Candidate) bool {
+		return query.Fits(candidate.Title, []string{candidate.Artist}, candidate.DurationMs)
+	}) {
+		return found, nil
+	}
+	return finder.addFromCloud(ctx, query, found, err)
 }
 
-func (finder *Finder) findEverywhere(ctx context.Context, text string) ([]song.Candidate, error) {
+// addFromCloud keeps what YouTube gave: the player may still recognise the song there.
+func (finder *Finder) addFromCloud(
+	ctx context.Context, query song.Query, found []song.Candidate, youTubeErr error,
+) ([]song.Candidate, error) {
+	ctx, cancel := context.WithTimeout(ctx, cloudTimeout)
+	defer cancel()
+	tracks, cloudErr := finder.cloud.Search(ctx, query.SearchText())
+	if cloudErr != nil {
+		if youTubeErr != nil {
+			return nil, errors.Join(youTubeErr, cloudErr)
+		}
+		slog.Warn("could not search SoundCloud", "error", cloudErr)
+		return found, nil
+	}
+
+	tracks = slices.DeleteFunc(tracks, func(track song.Candidate) bool {
+		return !query.Fits(track.Title, []string{track.Artist}, track.DurationMs)
+	})
+	if len(tracks) == 0 {
+		return found, youTubeErr
+	}
+	tracks = tracks[:min(len(tracks), maxFromCloud)]
+	found = found[:min(len(found), maxCandidates-len(tracks))]
+	return append(found, tracks...), nil
+}
+
+func (finder *Finder) findOnYouTube(ctx context.Context, text string) ([]song.Candidate, error) {
 	var music, videos []song.Candidate
 	var musicErr, videosErr error
 
