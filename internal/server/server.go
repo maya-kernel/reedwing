@@ -67,6 +67,8 @@ func (server *server) manifest(writer http.ResponseWriter, _ *http.Request) {
 		"version":      server.options.Version,
 		"contract":     contractVersion,
 		"capabilities": []string{"match", "prepare", "stream"},
+		// Players keep the picture, so a new version gives it a new address.
+		"logo": "/assets/logo.svg?v=" + server.options.Version,
 	})
 }
 

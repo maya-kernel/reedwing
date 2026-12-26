@@ -39,12 +39,16 @@ Says what the addon is. No key needed.
   "name": "Reedwing",
   "version": "0.2.0",
   "contract": 1,
-  "capabilities": ["match", "prepare", "stream"]
+  "capabilities": ["match", "prepare", "stream"],
+  "logo": "/assets/logo.svg?v=0.2.0"
 }
 ```
 
 `contract` is the version of this document. A player should refuse a number it doesn't
 know.
+
+`logo` is optional: a square picture for the player to show. It is a path that is added to
+the address, or a full address, and opens without a key. A changed logo gets a new address.
 
 ## `POST /v1/match`
 
