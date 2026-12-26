@@ -12,6 +12,7 @@ import (
 
 	"github.com/maya-kernel/reedwing/internal/audio"
 	"github.com/maya-kernel/reedwing/internal/catalogue"
+	"github.com/maya-kernel/reedwing/internal/covers"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/settings"
@@ -60,12 +61,23 @@ func newFixture(t *testing.T, source audio.Source, listenerLimit int) *fixture {
 		Links:     store,
 		Listeners: fixture.listeners,
 		Settings:  fixture.settings,
-		Catalogue: catalogue.New(ytmusic.At("http://127.0.0.1:1")),
+		Catalogue: newCatalogue(t),
 		Finder:    recordingFinder{&fixture.places},
 		Library:   library,
 	})
 	fixture.handler = mux
 	return fixture
+}
+
+// newCatalogue asks an address where nothing answers.
+func newCatalogue(t *testing.T) *catalogue.Catalogue {
+	t.Helper()
+	source := ytmusic.At("http://127.0.0.1:1")
+	covers, err := covers.Open(source, filepath.Join(t.TempDir(), "covers.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalogue.New(source, covers)
 }
 
 // createLink sets up a new key through the public page's own call.

@@ -317,7 +317,9 @@ Fields that aren't known are left out, except `id` and the title or name.
 | Station | `name`, `country`, `tags` |
 
 `artistId` is the first artist's. An id only means something to the addon it came from.
-`artworkUrl` opens without a key.
+`artworkUrl` opens without a key. It is the largest picture there is: usually a square cover,
+also for a video when its song has one. Other videos have a wide still, 1280 x 720 where
+that exists.
 
 ## Errors
 

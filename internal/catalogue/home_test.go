@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/maya-kernel/reedwing/internal/covers"
 	"github.com/maya-kernel/reedwing/internal/music"
 	"github.com/maya-kernel/reedwing/internal/ytmusic"
 )
@@ -34,7 +35,12 @@ func savedMusic(t *testing.T, areReleasesBroken bool) *Catalogue {
 		http.ServeFile(writer, request, filepath.Join("..", "ytmusic", "testdata", name+".json"))
 	}))
 	t.Cleanup(server.Close)
-	return New(ytmusic.At(server.URL))
+	source := ytmusic.At(server.URL)
+	covers, err := covers.Open(source, filepath.Join(t.TempDir(), "covers.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(source, covers)
 }
 
 func rowIDs(rows []music.Row) []string {

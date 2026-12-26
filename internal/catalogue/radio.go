@@ -40,7 +40,8 @@ func (catalogue *Catalogue) radio(
 	id, country string,
 	ask func(ctx context.Context, id, country string) ([]music.Song, error),
 ) ([]music.Song, error) {
-	return catalogue.radios.Get(ctx, join(id, country), func(ctx context.Context) ([]music.Song, error) {
+	songs, err := catalogue.radios.Get(ctx, join(id, country), func(ctx context.Context) ([]music.Song, error) {
 		return ask(ctx, id, country)
 	})
+	return catalogue.covers.Improve(ctx, songs, songs, country), err
 }

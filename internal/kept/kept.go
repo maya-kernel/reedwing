@@ -21,6 +21,12 @@ type Answers[Value any] struct {
 	entries map[string]*entry[Value]
 }
 
+// Kept is an answer that can go into a file.
+type Kept[Value any] struct {
+	Value  Value     `json:"value"`
+	KeptAt time.Time `json:"keptAt"`
+}
+
 type entry[Value any] struct {
 	value    Value
 	hasValue bool
@@ -92,6 +98,29 @@ func (answers *Answers[Value]) ask(ctx context.Context, key string, current *ent
 	}
 	close(current.asking)
 	current.asking = nil
+}
+
+// All returns what is kept.
+func (answers *Answers[Value]) All() map[string]Kept[Value] {
+	answers.mutex.Lock()
+	defer answers.mutex.Unlock()
+	all := make(map[string]Kept[Value], len(answers.entries))
+	for key, entry := range answers.entries {
+		if entry.hasValue {
+			all[key] = Kept[Value]{Value: entry.value, KeptAt: entry.keptAt}
+		}
+	}
+	return all
+}
+
+// Restore keeps answers from before a restart. Call it before anything is asked.
+func (answers *Answers[Value]) Restore(all map[string]Kept[Value]) {
+	answers.mutex.Lock()
+	defer answers.mutex.Unlock()
+	for key, kept := range all {
+		answers.entries[key] = &entry[Value]{value: kept.Value, hasValue: true, keptAt: kept.KeptAt}
+	}
+	answers.makeRoom("")
 }
 
 // makeRoom forgets the oldest answers, but not the one for key. It needs the mutex held.

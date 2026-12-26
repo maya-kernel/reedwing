@@ -23,7 +23,7 @@ const (
 
 	maxAnswerBytes = 16 << 20
 	// Asked together. Everyone who listens shares these.
-	maxQuestions = 4
+	maxQuestions = 6
 	// YouTube refuses for longer when it is asked again and again.
 	restAfterRefusal = 10 * time.Minute
 
@@ -41,6 +41,7 @@ var (
 // Client is safe for concurrent use.
 type Client struct {
 	address string
+	stills  string
 	http    *http.Client
 	slots   chan struct{}
 
@@ -50,12 +51,14 @@ type Client struct {
 
 // New makes a client. Time limits come from each call's context.
 func New() *Client {
-	return At(defaultAddress)
+	client := At(defaultAddress)
+	client.stills = defaultStills
+	return client
 }
 
-// At makes a client that asks another address, for tests.
+// At makes a client that asks another address for everything, for tests.
 func At(address string) *Client {
-	return &Client{address: address, http: &http.Client{}, slots: make(chan struct{}, maxQuestions)}
+	return &Client{address: address, stills: address, http: &http.Client{}, slots: make(chan struct{}, maxQuestions)}
 }
 
 // place says for whom an answer is. The words in it are read, so nearly every question

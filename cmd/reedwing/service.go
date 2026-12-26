@@ -10,6 +10,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/audio"
 	"github.com/maya-kernel/reedwing/internal/catalogue"
 	"github.com/maya-kernel/reedwing/internal/checkup"
+	"github.com/maya-kernel/reedwing/internal/covers"
 	"github.com/maya-kernel/reedwing/internal/finder"
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/links"
@@ -35,7 +36,7 @@ type service struct {
 	library *audio.Library
 	updater *ytdlp.Updater
 
-	stopLogin func()
+	stopWork func()
 }
 
 func openService(environment environment) (*service, error) {
@@ -62,6 +63,12 @@ func openService(environment environment) (*service, error) {
 
 	catalogues := lavalink.New(environment.lavalinkURL, environment.lavalinkPassword)
 	login, cookies, err := openYouTubeAccount(environment, catalogues)
+	if err != nil {
+		return nil, err
+	}
+
+	youTubeMusic := ytmusic.New()
+	covers, err := covers.Open(youTubeMusic, filepath.Join(environment.dataFolder, "covers.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +104,7 @@ func openService(environment environment) (*service, error) {
 		Settings:  settingStore,
 		Finder:    finder.New(catalogues, program, program.SoundCloud()),
 		Library:   library,
-		Catalogue: catalogue.New(ytmusic.New()),
+		Catalogue: catalogue.New(youTubeMusic, covers),
 		Skips:     skips.New(),
 		Stations:  stations.New(),
 	})
@@ -114,7 +121,7 @@ func openService(environment environment) (*service, error) {
 		Checker:   program,
 	})
 	pages.AddAssets(mux)
-	return &service{handler: mux, library: library, updater: updater, stopLogin: keepSignedIn(login)}, nil
+	return &service{handler: mux, library: library, updater: updater, stopWork: startWork(login.Run, covers.Run)}, nil
 }
 
 // openYouTubeAccount reads how Lavalink and yt-dlp are signed in, each in its own way.
@@ -130,11 +137,13 @@ func openYouTubeAccount(environment environment, catalogues *lavalink.Client) (*
 	return login, cookies, nil
 }
 
-// keepSignedIn returns what stops it again.
-func keepSignedIn(login *youtube.Login) (stop func()) {
+// startWork runs what goes on in the background, and returns what stops it again.
+func startWork(tasks ...func(context.Context)) (stop func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	var running sync.WaitGroup
-	running.Go(func() { login.Run(ctx) })
+	for _, task := range tasks {
+		running.Go(func() { task(ctx) })
+	}
 	return func() {
 		cancel()
 		running.Wait()
@@ -143,7 +152,7 @@ func keepSignedIn(login *youtube.Login) (stop func()) {
 
 // Close stops what is still loading.
 func (service *service) Close() {
-	service.stopLogin()
+	service.stopWork()
 	service.updater.Close()
 	service.library.Close()
 }

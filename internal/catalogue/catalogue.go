@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maya-kernel/reedwing/internal/covers"
 	"github.com/maya-kernel/reedwing/internal/kept"
 	"github.com/maya-kernel/reedwing/internal/music"
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -37,6 +38,7 @@ var ErrQuestion = errors.New("this doesn't name a song")
 // Catalogue is safe for concurrent use.
 type Catalogue struct {
 	source *ytmusic.Client
+	covers *covers.Covers
 
 	searches    *kept.Answers[ytmusic.Found]
 	suggestions *kept.Answers[[]string]
@@ -55,9 +57,10 @@ type Catalogue struct {
 }
 
 // New makes a catalogue.
-func New(source *ytmusic.Client) *Catalogue {
+func New(source *ytmusic.Client, covers *covers.Covers) *Catalogue {
 	return &Catalogue{
 		source:      source,
+		covers:      covers,
 		searches:    kept.New[ytmusic.Found](searchesLast, answerTimeout, manyAnswers),
 		suggestions: kept.New[[]string](searchesLast, answerTimeout, manyAnswers),
 		artists:     kept.New[music.ArtistPage](pagesLast, answerTimeout, manyAnswers),
@@ -79,9 +82,11 @@ func New(source *ytmusic.Client) *Catalogue {
 func (catalogue *Catalogue) Search(ctx context.Context, text string, kind ytmusic.Kind, country string) (ytmusic.Found, error) {
 	text = tidy(text)
 	key := join(text, string(kind), country)
-	return catalogue.searches.Get(ctx, key, func(ctx context.Context) (ytmusic.Found, error) {
+	found, err := catalogue.searches.Get(ctx, key, func(ctx context.Context) (ytmusic.Found, error) {
 		return catalogue.source.Search(ctx, text, kind, country)
 	})
+	found.Videos = catalogue.covers.Improve(ctx, found.Videos, found.Songs, country)
+	return found, err
 }
 
 // Suggest completes what someone has typed so far.
@@ -94,9 +99,12 @@ func (catalogue *Catalogue) Suggest(ctx context.Context, text, country string) (
 
 // Artist returns an artist's page.
 func (catalogue *Catalogue) Artist(ctx context.Context, id, country string) (music.ArtistPage, error) {
-	return catalogue.artists.Get(ctx, join(id, country), func(ctx context.Context) (music.ArtistPage, error) {
+	page, err := catalogue.artists.Get(ctx, join(id, country), func(ctx context.Context) (music.ArtistPage, error) {
 		return catalogue.source.Artist(ctx, id, country)
 	})
+	page.Songs = catalogue.covers.Improve(ctx, page.Songs, page.Songs, country)
+	page.Videos = catalogue.covers.Improve(ctx, page.Videos, page.Songs, country)
+	return page, err
 }
 
 // Album returns a release with its songs.
@@ -108,9 +116,11 @@ func (catalogue *Catalogue) Album(ctx context.Context, id, country string) (musi
 
 // Playlist returns a playlist with the songs a page shows.
 func (catalogue *Catalogue) Playlist(ctx context.Context, id, country string) (music.PlaylistPage, error) {
-	return catalogue.playlists.Get(ctx, join(id, country), func(ctx context.Context) (music.PlaylistPage, error) {
+	page, err := catalogue.playlists.Get(ctx, join(id, country), func(ctx context.Context) (music.PlaylistPage, error) {
 		return catalogue.source.Playlist(ctx, id, country, maxPageSongs)
 	})
+	page.Songs = catalogue.covers.Improve(ctx, page.Songs, page.Songs, country)
+	return page, err
 }
 
 // Moods returns the tiles that open playlists.
