@@ -23,6 +23,8 @@ const (
 	// About 50 kbit/s, where YouTube's best is about 125. Below 40 is for speech.
 	smallFormats = "worstaudio[ext=webm][abr>=40]/" + bestFormats
 
+	videoAddress = "https://www.youtube.com/watch?v="
+
 	unknownSize     = -1
 	searchCount     = 5
 	exitGracePeriod = 5 * time.Second
@@ -119,7 +121,7 @@ func (audio Audio) OpenAudio(ctx context.Context, videoID string) (io.ReadCloser
 }
 
 func (installation *installation) openAudio(ctx context.Context, videoID, formats string) (io.ReadCloser, int64, error) {
-	command := installation.audioCommand(ctx, "https://www.youtube.com/watch?v="+videoID, formats)
+	command := installation.audioCommand(ctx, videoAddress+videoID, formats)
 	output, size, err := startOutput(ctx, command)
 	if err != nil {
 		return nil, 0, err

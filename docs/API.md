@@ -135,8 +135,8 @@ A live station arrives as `audio/mpeg` or `audio/aac`, without an end and withou
 
 ## `GET /v1/download/{id}`
 
-Sends the same as `/v1/stream/{id}`, for keeping. It may take some seconds to start, as it
-waits for the best sound there is instead of the quickest.
+Sends the song like `/v1/stream/{id}`, for keeping. It is an ordinary M4A file whenever
+there is one, which has room for a cover and lyrics. It may take some seconds to start.
 
 ## `GET /v1/skips/{id}`
 

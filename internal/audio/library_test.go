@@ -62,6 +62,7 @@ func openLibrary(t *testing.T, quickSource, betterSource Source, maxBytes int64)
 		MaxBytes: maxBytes,
 		Quick:    quickSource,
 		Better:   betterSource,
+		File:     &fakeSource{openErr: errors.New("there is no such file")},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -397,7 +398,33 @@ func (source *stuckSource) OpenAudio(ctx context.Context, _ string) (io.ReadClos
 	}
 }
 
-func TestADownloadWaitsForTheBetterFile(t *testing.T) {
+func TestADownloadIsAnOrdinaryFile(t *testing.T) {
+	library, err := Open(Options{
+		Folder:    filepath.Join(t.TempDir(), "audio"),
+		MaxBytes:  1 << 30,
+		Better:    &fakeSource{content: songOf('b'), size: unknownSize},
+		File:      &fakeSource{content: songOf('f'), size: unknownSize},
+		SmallFile: &fakeSource{content: songOf('s'), size: unknownSize},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(library.Close)
+
+	for sound, marker := range map[song.Sound]byte{song.BestSound: 'f', song.SmallSound: 's'} {
+		stream, err := library.Download(t.Context(), onYouTube(video), sound)
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, err := io.ReadAll(stream)
+		stream.Close()
+		if err != nil || !bytes.Equal(read, songOf(marker)) {
+			t.Errorf("read %d bytes for %v, error %v", len(read), sound, err)
+		}
+	}
+}
+
+func TestADownloadWithoutAFileWaitsForTheBetterKind(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		gate := make(chan struct{})
 		betterSource := &stuckSource{gate: gate, content: songOf('b')}

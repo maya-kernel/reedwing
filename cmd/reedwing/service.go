@@ -67,6 +67,8 @@ func openService(environment environment) (*service, error) {
 		Quick:         catalogues,
 		Better:        program.Best(),
 		Small:         program.Small(),
+		File:          program.Files(),
+		SmallFile:     program.SmallFiles(),
 		SoundCloud:    program.SoundCloud(),
 		QuickMaxBytes: lavalink.MaxAudioBytes,
 	})

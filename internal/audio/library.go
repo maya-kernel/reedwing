@@ -43,6 +43,9 @@ const (
 	better kind = "better"
 	// small starts as slowly as better, and uses less than half the data.
 	small kind = "small"
+	// file is an ordinary file for keeping, and smallFile uses less data.
+	file      kind = "file"
+	smallFile kind = "small file"
 	// cloud is the only kind there is of a song on SoundCloud.
 	cloud kind = "cloud"
 )
@@ -57,10 +60,12 @@ type Options struct {
 	// Folder is emptied on start: its files are temporary.
 	Folder   string
 	MaxBytes int64
-	// The first three are for YouTube.
+	// All but the last are for YouTube.
 	Quick      Source
 	Better     Source
 	Small      Source
+	File       Source
+	SmallFile  Source
 	SoundCloud Source
 	// QuickMaxBytes is the longest song Quick can deliver whole. Longer ones come
 	// from the other sources. 0 means any length.
@@ -103,11 +108,17 @@ func Open(options Options) (*Library, error) {
 		options: options,
 		ctx:     ctx,
 		stop:    stop,
-		slots:   map[kind]chan struct{}{quick: quickSlots, better: slowSlots, small: slowSlots, cloud: slowSlots},
-		sources: map[kind]Source{
-			quick: options.Quick, better: options.Better, small: options.Small, cloud: options.SoundCloud,
+		slots: map[kind]chan struct{}{
+			quick: quickSlots, better: slowSlots, small: slowSlots, file: slowSlots, smallFile: slowSlots, cloud: slowSlots,
 		},
-		limits:    map[kind]int64{quick: quickLimit, better: maxSongBytes, small: maxSongBytes, cloud: maxSongBytes},
+		sources: map[kind]Source{
+			quick: options.Quick, better: options.Better, small: options.Small,
+			file: options.File, smallFile: options.SmallFile, cloud: options.SoundCloud,
+		},
+		limits: map[kind]int64{
+			quick: quickLimit, better: maxSongBytes, small: maxSongBytes,
+			file: maxSongBytes, smallFile: maxSongBytes, cloud: maxSongBytes,
+		},
 		maxBytes:  options.MaxBytes,
 		downloads: map[songKey]*download{},
 	}, nil
@@ -156,15 +167,29 @@ func (library *Library) Play(ctx context.Context, address song.Address, sound so
 	return library.streamOrBackup(ctx, key, first, address, sound)
 }
 
-// Download returns a song's audio to be kept, so it is never the quick kind while there
-// is another. The caller closes it.
+// Download returns a song's audio to be kept: an ordinary file, else the better or the
+// quick kind. The caller closes it.
 func (library *Library) Download(ctx context.Context, address song.Address, sound song.Sound) (*Stream, error) {
+	fileStream, err := library.open(ctx, fileKey(address, sound))
+	if err == nil || ctx.Err() != nil || address.Place == song.SoundCloud {
+		return fileStream, err
+	}
+	slog.Warn("could not fetch a song as a file", "error", err)
+
 	key := preparedKey(address, sound)
 	chosen, err := library.reserve(key)
 	if err != nil {
 		return nil, err
 	}
 	return library.streamOrBackup(ctx, key, chosen, address, sound)
+}
+
+func (library *Library) open(ctx context.Context, key songKey) (*Stream, error) {
+	reserved, err := library.reserve(key)
+	if err != nil {
+		return nil, err
+	}
+	return library.stream(ctx, key, reserved)
 }
 
 // streamOrBackup uses the other kind of a song when the chosen one fails, or when it
@@ -384,6 +409,18 @@ func tappedKey(address song.Address) songKey {
 		return songKey{cloud, address.ID}
 	}
 	return songKey{quick, address.ID}
+}
+
+// fileKey is what a song is fetched as to be kept.
+func fileKey(address song.Address, sound song.Sound) songKey {
+	switch {
+	case address.Place == song.SoundCloud:
+		return songKey{cloud, address.ID}
+	case sound == song.SmallSound:
+		return songKey{smallFile, address.ID}
+	default:
+		return songKey{file, address.ID}
+	}
 }
 
 // preparedKey is what a listener's coming songs are fetched as.
