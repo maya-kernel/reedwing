@@ -29,24 +29,28 @@ function start() {
 // A link looks like /<key>/manifest.json.
 function keyInAddress() {
   const parts = location.pathname.split("/");
-  return parts.length === 3 && parts[2] === "manifest.json" ? parts[1] : "";
+  return parts.length === 3 && parts[2] === "manifest.json" ? decodeURIComponent(parts[1]) : "";
 }
 
+const addressOf = (key) => `/${encodeURIComponent(key)}/manifest.json`;
+
 function showCreateForm() {
-  createForm.elements.code.value = decodeURIComponent(location.hash.slice(1));
+  const { key, name } = createForm.elements;
+  // A setup link brings the key along.
+  key.value = decodeURIComponent(location.hash.slice(1));
   createForm.hidden = false;
-  const firstEmpty = createForm.elements.code.value ? createForm.elements.name : createForm.elements.code;
-  firstEmpty.focus();
+  (key.value ? name : key).focus();
 }
 
 async function createLink(event) {
   event.preventDefault();
   await submit(createForm, async () => {
-    const { code, ...details } = readForm(createForm);
-    const { key } = await send("POST", "/links", { body: { code, ...details } });
+    const key = createForm.elements.key.value.trim();
+    const details = readForm(createForm);
+    await send("PUT", "/links/mine", { key, body: details });
 
     // Reloading the page now shows the link instead of losing it.
-    history.replaceState(null, "", `/${key}/manifest.json`);
+    history.replaceState(null, "", addressOf(key));
     createForm.hidden = true;
     lead.textContent = "Your link is ready.";
     showLink(key, details.name);
@@ -69,7 +73,7 @@ async function openLink(key) {
   } catch (error) {
     const isGone = error.code === "unauthorized";
     document.querySelector("#gone-text").textContent = isGone
-      ? "This link doesn't work any more. Ask the person who gave it to you for a new invite."
+      ? "This link doesn't work any more. Ask the person who gave it to you for a new API key."
       : error.message;
     lead.hidden = true;
     gone.hidden = false;
@@ -95,7 +99,7 @@ async function saveChanges(event) {
 async function copyLink() {
   const label = copyButton.querySelector("span");
   try {
-    await copyText(`${location.origin}/${keyInAddress()}/manifest.json`);
+    await copyText(location.origin + addressOf(keyInAddress()));
     showBriefly(label, "Copied", "Copy link");
   } catch {
     showBriefly(label, "Copy it from the address bar", "Copy link");
@@ -103,9 +107,8 @@ async function copyLink() {
 }
 
 function readForm(form) {
-  const { code, name, sound, places } = form.elements;
+  const { name, sound, places } = form.elements;
   return {
-    ...(code && { code: code.value }),
     name: name.value.trim(),
     choices: { sound: sound.value, places: places.value },
   };
@@ -120,7 +123,7 @@ async function submit(form, action) {
   try {
     await action();
   } catch (error) {
-    problem.textContent = error.message;
+    problem.textContent = error.code === "unauthorized" ? "This API key is wrong or switched off." : error.message;
     problem.hidden = false;
   } finally {
     button.disabled = false;

@@ -6,7 +6,11 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/maya-kernel/reedwing/internal/audio"
@@ -22,9 +26,9 @@ import (
 )
 
 const (
-	bytesPerMegabyte = 1 << 20
-	maxWrongKeys     = 10
-	wrongKeyPeriod   = time.Minute
+	bytesPerMegabyte  = 1 << 20
+	maxWrongSignIns   = 10
+	wrongSignInPeriod = time.Minute
 )
 
 // Checkup looks after the helpers.
@@ -41,7 +45,7 @@ type Updater interface {
 
 // Options configures the admin page.
 type Options struct {
-	Key       string
+	Account   *Account
 	Links     *links.Store
 	Listeners *listeners.Listeners
 	Library   *audio.Library
@@ -51,29 +55,32 @@ type Options struct {
 }
 
 type admin struct {
-	options   Options
-	sessions  *sessions
-	wrongKeys *throttle.Throttle
+	options  Options
+	sessions *sessions
+
+	// One sign-in is checked at a time, so many at once can't get past the limit.
+	signingIn    sync.Mutex
+	wrongSignIns *throttle.Throttle
 }
 
 // New returns the handler for the admin port.
 func New(options Options) http.Handler {
 	admin := &admin{
-		options:   options,
-		sessions:  newSessions(options.Key),
-		wrongKeys: throttle.New(maxWrongKeys, wrongKeyPeriod),
+		options:      options,
+		sessions:     newSessions(),
+		wrongSignIns: throttle.New(maxWrongSignIns, wrongSignInPeriod),
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", pages.Admin)
 	pages.AddAssets(mux)
+	mux.HandleFunc("POST /account", admin.createAccount)
 	mux.HandleFunc("POST /session", admin.signIn)
 	mux.HandleFunc("DELETE /session", admin.signOut)
 	mux.Handle("GET /state", admin.requireSession(admin.state))
+	mux.Handle("POST /links", admin.requireSession(admin.createLink))
 	mux.Handle("PATCH /links/{id}", admin.requireSession(admin.switchLink))
 	mux.Handle("DELETE /links/{id}", admin.requireSession(admin.removeLink))
-	mux.Handle("POST /invites", admin.requireSession(admin.newInvite))
-	mux.Handle("DELETE /invites/{code}", admin.requireSession(admin.removeInvite))
 	mux.Handle("PUT /settings", admin.requireSession(admin.saveSettings))
 	mux.Handle("POST /test-song", admin.requireSession(admin.playTestSong))
 	mux.Handle("POST /update", admin.requireSession(admin.update))
@@ -83,6 +90,10 @@ func New(options Options) http.Handler {
 
 func (admin *admin) requireSession(next http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		if !admin.options.Account.exists() {
+			reply.Error(writer, http.StatusUnauthorized, "no_account", "Create the account first.")
+			return
+		}
 		if !admin.sessions.isSignedIn(request) {
 			reply.Error(writer, http.StatusUnauthorized, "signed_out", "Sign in first.")
 			return
@@ -91,20 +102,54 @@ func (admin *admin) requireSession(next http.HandlerFunc) http.Handler {
 	})
 }
 
-func (admin *admin) signIn(writer http.ResponseWriter, request *http.Request) {
-	var given struct {
-		Key string `json:"key"`
+type credentials struct {
+	UserName string `json:"userName"`
+	Password string `json:"password"`
+}
+
+func (admin *admin) createAccount(writer http.ResponseWriter, request *http.Request) {
+	if !isDirectAddress(request.Host) {
+		reply.Error(writer, http.StatusForbidden, "wrong_address",
+			"Open this page at localhost or an IP address to create the account.")
+		return
 	}
+	var wanted credentials
+	if !reply.Read(writer, request, &wanted) {
+		return
+	}
+	if err := admin.options.Account.create(wanted.UserName, wanted.Password); err != nil {
+		writeOutcome(writer, err)
+		return
+	}
+	admin.sessions.start(writer)
+	writer.WriteHeader(http.StatusNoContent)
+}
+
+// isDirectAddress refuses names. Another website could point its own name at this
+// computer and so create the account before the host does.
+func isDirectAddress(host string) bool {
+	if name, _, err := net.SplitHostPort(host); err == nil {
+		host = name
+	}
+	_, err := netip.ParseAddr(strings.Trim(host, "[]"))
+	return err == nil || host == "localhost"
+}
+
+func (admin *admin) signIn(writer http.ResponseWriter, request *http.Request) {
+	var given credentials
 	if !reply.Read(writer, request, &given) {
 		return
 	}
-	if admin.wrongKeys.IsBlocked() {
-		reply.Error(writer, http.StatusTooManyRequests, "slow_down", "Too many wrong keys. Try again in a minute.")
+
+	admin.signingIn.Lock()
+	defer admin.signingIn.Unlock()
+	if admin.wrongSignIns.IsBlocked() {
+		reply.Error(writer, http.StatusTooManyRequests, "slow_down", "Too many wrong tries. Try again in a minute.")
 		return
 	}
-	if !admin.sessions.isRightKey(given.Key) {
-		admin.wrongKeys.Mistake()
-		reply.Error(writer, http.StatusForbidden, "wrong_key", "This key is wrong.")
+	if !admin.options.Account.isRight(given.UserName, given.Password) {
+		admin.wrongSignIns.Mistake()
+		reply.Error(writer, http.StatusForbidden, "wrong_sign_in", "The user name or password is wrong.")
 		return
 	}
 	admin.sessions.start(writer)
@@ -120,6 +165,7 @@ func (admin *admin) signOut(writer http.ResponseWriter, request *http.Request) {
 type linkRow struct {
 	ID       string       `json:"id"`
 	Name     string       `json:"name"`
+	KeyStart string       `json:"keyStart"`
 	Choices  song.Choices `json:"choices"`
 	LastUsed string       `json:"lastUsed"`
 	IsOn     bool         `json:"isOn"`
@@ -131,6 +177,7 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		rows = append(rows, linkRow{
 			ID:       link.ID,
 			Name:     link.Name,
+			KeyStart: link.KeyStart,
 			Choices:  link.Choices,
 			LastUsed: link.LastUsed,
 			IsOn:     !link.IsOff,
@@ -144,8 +191,17 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"update":    admin.options.Updater.State(),
 		"settings":  admin.options.Settings.Current(),
 		"links":     rows,
-		"invites":   admin.options.Links.Invites(),
 	})
+}
+
+// createLink sends the whole key, for the only time.
+func (admin *admin) createLink(writer http.ResponseWriter, _ *http.Request) {
+	link, key, err := admin.options.Links.Create()
+	if err != nil {
+		writeOutcome(writer, err)
+		return
+	}
+	reply.JSON(writer, http.StatusCreated, map[string]string{"id": link.ID, "key": key})
 }
 
 func (admin *admin) switchLink(writer http.ResponseWriter, request *http.Request) {
@@ -175,19 +231,6 @@ func (admin *admin) removeLink(writer http.ResponseWriter, request *http.Request
 		admin.options.Listeners.Stop(linkID)
 	}
 	writeOutcome(writer, err)
-}
-
-func (admin *admin) newInvite(writer http.ResponseWriter, _ *http.Request) {
-	invite, err := admin.options.Links.NewInvite()
-	if err != nil {
-		writeOutcome(writer, err)
-		return
-	}
-	reply.JSON(writer, http.StatusCreated, invite)
-}
-
-func (admin *admin) removeInvite(writer http.ResponseWriter, request *http.Request) {
-	writeOutcome(writer, admin.options.Links.RemoveInvite(request.PathValue("code")))
 }
 
 func (admin *admin) saveSettings(writer http.ResponseWriter, request *http.Request) {
@@ -222,7 +265,13 @@ func writeOutcome(writer http.ResponseWriter, err error) {
 	case errors.Is(err, links.ErrNotFound):
 		reply.Error(writer, http.StatusNotFound, "not_found", "This is already gone.")
 	case errors.Is(err, links.ErrFull):
-		reply.Error(writer, http.StatusConflict, "full", "There are too many invites. Remove one first.")
+		reply.Error(writer, http.StatusConflict, "full", "There are too many API keys. Remove one first.")
+	case errors.Is(err, errAccountExists):
+		reply.Error(writer, http.StatusConflict, "account_exists", "There is an account already. Reload the page to sign in.")
+	case errors.Is(err, errUserName):
+		reply.Error(writer, http.StatusBadRequest, "invalid_user_name", "Use a user name of 1 to 40 characters.")
+	case errors.Is(err, errPassword):
+		reply.Error(writer, http.StatusBadRequest, "invalid_password", "Use a password of at least 8 characters.")
 	case errors.Is(err, settings.ErrAddress):
 		reply.Error(writer, http.StatusBadRequest, "invalid_address", "Use an address like https://music.example.com.")
 	case errors.Is(err, settings.ErrListeners):

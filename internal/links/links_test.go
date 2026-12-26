@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -29,95 +28,59 @@ func newStore(t *testing.T) (*Store, string) {
 	return open(t, path, firstKey), path
 }
 
-func newLink(t *testing.T, store *Store, name string) (string, Link) {
+func createLink(t *testing.T, store *Store) (string, Link) {
 	t.Helper()
-	invite, err := store.NewInvite()
+	link, key, err := store.Create()
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := store.Create(invite.Code, name, song.DefaultChoices())
-	if err != nil {
-		t.Fatal(err)
-	}
-	link, err := store.Find(key)
-	if err != nil {
-		t.Fatal(err)
+	if found, err := store.Find(key); err != nil || found != link {
+		t.Fatalf("found %+v, %v", found, err)
 	}
 	return key, link
 }
 
-func TestAnInviteMakesOneLink(t *testing.T) {
+func TestUpdate(t *testing.T) {
 	store, _ := newStore(t)
-	invite, err := store.NewInvite()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	typed := " " + strings.ToLower(strings.ReplaceAll(invite.Code, "-", " "))
+	key, link := createLink(t, store)
 	choices := song.Choices{Sound: song.SmallSound, Places: song.MusicOnly}
-	key, err := store.Create(typed, "  Laptop ", choices)
-	if err != nil {
+	if err := store.Update(link.ID, "  Laptop ", choices); err != nil {
 		t.Fatal(err)
 	}
-	if link, err := store.Find(key); err != nil || link.Name != "Laptop" || link.Choices != choices {
-		t.Fatalf("found %+v, %v", link, err)
-	}
-	if _, err := store.Create(invite.Code, "Again", choices); !errors.Is(err, ErrWrongCode) {
-		t.Fatalf("the used code gave %v", err)
-	}
-}
 
-func TestCreateRefuses(t *testing.T) {
-	store, _ := newStore(t)
-	invite, err := store.NewInvite()
-	if err != nil {
-		t.Fatal(err)
-	}
 	cases := map[string]struct {
-		code, name string
-		choices    song.Choices
-		want       error
+		name    string
+		choices song.Choices
+		want    error
 	}{
-		"a wrong code":     {"AAAA-AAAA", "Laptop", song.DefaultChoices(), ErrWrongCode},
-		"no code":          {"", "Laptop", song.DefaultChoices(), ErrWrongCode},
-		"no name":          {invite.Code, "  ", song.DefaultChoices(), ErrName},
-		"a long name":      {invite.Code, strings.Repeat("é", maxNameLength+1), song.DefaultChoices(), ErrName},
-		"an unknown sound": {invite.Code, "Laptop", song.Choices{Sound: "loud", Places: song.MusicOnly}, song.ErrChoice},
+		"no name":          {"  ", choices, ErrName},
+		"a long name":      {strings.Repeat("é", maxNameLength+1), choices, ErrName},
+		"an unknown sound": {"Phone", song.Choices{Sound: "loud", Places: song.MusicOnly}, song.ErrChoice},
 	}
 	for name, test := range cases {
 		t.Run(name, func(t *testing.T) {
-			if _, err := store.Create(test.code, test.name, test.choices); !errors.Is(err, test.want) {
+			if err := store.Update(link.ID, test.name, test.choices); !errors.Is(err, test.want) {
 				t.Fatalf("got %v", err)
 			}
 		})
 	}
-	if len(store.Invites()) != 1 {
-		t.Fatal("a refused try used up the invite")
+	if found, err := store.Find(key); err != nil || found.Name != "Laptop" || found.Choices != choices {
+		t.Fatalf("found %+v, %v", found, err)
 	}
 }
 
-func TestAnInviteEnds(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		store, _ := newStore(t)
-		invite, err := store.NewInvite()
-		if err != nil {
-			t.Fatal(err)
-		}
-
-		time.Sleep(inviteLifetime)
-		if _, err := store.Create(invite.Code, "Laptop", song.DefaultChoices()); !errors.Is(err, ErrWrongCode) {
-			t.Fatalf("got %v", err)
-		}
-		if len(store.Invites()) != 0 {
-			t.Fatal("the old invite is still listed")
-		}
-	})
+func TestThereIsRoomForSoManyLinks(t *testing.T) {
+	store, _ := newStore(t)
+	store.saved.Links = make([]Link, maxLinks)
+	if _, _, err := store.Create(); !errors.Is(err, ErrFull) {
+		t.Fatalf("got %v", err)
+	}
 }
 
 func TestSwitchedOffAndRemovedLinksAreNotFound(t *testing.T) {
 	store, _ := newStore(t)
-	key, link := newLink(t, store, "Laptop")
-	otherKey, _ := newLink(t, store, "Phone")
+	key, link := createLink(t, store)
+	otherKey, _ := createLink(t, store)
 
 	if err := store.SwitchOn(link.ID, false); err != nil {
 		t.Fatal(err)
@@ -148,7 +111,7 @@ func TestSwitchedOffAndRemovedLinksAreNotFound(t *testing.T) {
 
 func TestLinksSurviveARestartWithoutTheirKeys(t *testing.T) {
 	store, path := newStore(t)
-	key, link := newLink(t, store, "Laptop")
+	key, link := createLink(t, store)
 	if err := store.MarkUsed(link); err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +124,7 @@ func TestLinksSurviveARestartWithoutTheirKeys(t *testing.T) {
 		t.Fatal("the file holds a key")
 	}
 	found, err := open(t, path, firstKey).Find(key)
-	if err != nil || found.Name != "Laptop" || found.LastUsed != time.Now().UTC().Format(dayFormat) {
+	if err != nil || found.KeyStart != key[:keyStartLength] || found.LastUsed != time.Now().UTC().Format(dayFormat) {
 		t.Fatalf("found %+v, %v", found, err)
 	}
 }

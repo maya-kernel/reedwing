@@ -15,15 +15,11 @@ import (
 	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/song"
-	"github.com/maya-kernel/reedwing/internal/throttle"
 )
 
 const (
 	contractVersion = 1
 	matchTimeout    = 12 * time.Second
-
-	maxWrongCodes   = 20
-	wrongCodePeriod = time.Minute
 )
 
 // Finder looks for songs.
@@ -41,13 +37,12 @@ type Options struct {
 }
 
 type server struct {
-	options    Options
-	wrongCodes *throttle.Throttle
+	options Options
 }
 
 // New returns the handler for every address the public can use.
 func New(options Options) http.Handler {
-	server := &server{options: options, wrongCodes: throttle.New(maxWrongCodes, wrongCodePeriod)}
+	server := &server{options: options}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", server.health)
@@ -58,7 +53,6 @@ func New(options Options) http.Handler {
 
 	mux.HandleFunc("GET /{$}", pages.Public)
 	mux.HandleFunc("GET /{key}/manifest.json", server.openLink)
-	mux.HandleFunc("POST /links", server.createLink)
 	mux.Handle("GET /links/mine", server.requireLink(server.showLink))
 	mux.Handle("PUT /links/mine", server.requireLink(server.updateLink))
 	pages.AddAssets(mux)
@@ -185,7 +179,7 @@ func writeUnknownSong(writer http.ResponseWriter) {
 }
 
 func writeUnauthorized(writer http.ResponseWriter) {
-	reply.Error(writer, http.StatusUnauthorized, "unauthorized", "The key is missing or wrong.")
+	reply.Error(writer, http.StatusUnauthorized, "unauthorized", "The key is missing, wrong or switched off.")
 }
 
 func writeBusy(writer http.ResponseWriter, message string) {

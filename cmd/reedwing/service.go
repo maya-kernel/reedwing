@@ -30,11 +30,11 @@ type service struct {
 }
 
 func openService(environment environment) (*service, error) {
-	firstKey, err := loadKey(environment.dataFolder, linkKeyFile)
+	firstKey, err := loadKey(environment.dataFolder)
 	if err != nil {
 		return nil, err
 	}
-	adminKey, err := loadKey(environment.dataFolder, adminKeyFile)
+	account, err := admin.OpenAccount(filepath.Join(environment.dataFolder, "admin.json"))
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func openService(environment environment) (*service, error) {
 			Library:   library,
 		}),
 		admin: admin.New(admin.Options{
-			Key:       adminKey,
+			Account:   account,
 			Links:     linkStore,
 			Listeners: listening,
 			Library:   library,

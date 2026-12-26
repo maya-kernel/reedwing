@@ -2,8 +2,6 @@ package admin
 
 import (
 	"crypto/rand"
-	"crypto/sha256"
-	"crypto/subtle"
 	"net/http"
 	"sync"
 	"time"
@@ -16,18 +14,12 @@ const (
 
 // sessions remembers who is signed in, until Reedwing stops.
 type sessions struct {
-	keyHash [sha256.Size]byte
 	mutex   sync.Mutex
 	endings map[string]time.Time
 }
 
-func newSessions(key string) *sessions {
-	return &sessions{keyHash: sha256.Sum256([]byte(key)), endings: map[string]time.Time{}}
-}
-
-func (sessions *sessions) isRightKey(key string) bool {
-	given := sha256.Sum256([]byte(key))
-	return subtle.ConstantTimeCompare(given[:], sessions.keyHash[:]) == 1
+func newSessions() *sessions {
+	return &sessions{endings: map[string]time.Time{}}
 }
 
 func (sessions *sessions) start(writer http.ResponseWriter) {

@@ -1,4 +1,4 @@
-// Package links keeps the links people play through and the invites that make them.
+// Package links keeps the links people play through, each with its own API key.
 package links
 
 import (
@@ -19,39 +19,40 @@ import (
 )
 
 const (
-	maxLinks      = 200
-	maxNameLength = 40
-	firstLinkName = "First link"
-	dayFormat     = time.DateOnly
+	maxLinks       = 200
+	maxNameLength  = 40
+	keyStartLength = 4
+	firstLinkName  = "First key"
+	newLinkName    = "New key"
+	dayFormat      = time.DateOnly
 )
 
 var (
-	ErrNotFound  = errors.New("there is no such link or invite")
-	ErrWrongCode = errors.New("the invite code is wrong, used or too old")
-	ErrName      = errors.New("the name must have 1 to 40 characters")
-	ErrFull      = errors.New("there are too many links or invites")
+	ErrNotFound = errors.New("there is no such link")
+	ErrName     = errors.New("the name must have 1 to 40 characters")
+	ErrFull     = errors.New("there are too many links")
 )
 
-// Link lets one person play songs. Its key is only known to them: the file holds a
-// hash.
+// Link lets one person play songs. The file holds a hash of its key, never the key.
 type Link struct {
-	ID      string       `json:"id"`
-	Name    string       `json:"name"`
-	KeyHash string       `json:"keyHash"`
-	Choices song.Choices `json:"choices"`
-	IsOff   bool         `json:"isOff"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// KeyStart is just enough of the key to tell it from others.
+	KeyStart string       `json:"keyStart"`
+	KeyHash  string       `json:"keyHash"`
+	Choices  song.Choices `json:"choices"`
+	IsOff    bool         `json:"isOff"`
 	// LastUsed is a day in UTC, or empty. Nothing finer is kept about people.
 	LastUsed string `json:"lastUsed"`
 }
 
 type contents struct {
 	// FirstKeyHash remembers which first key was taken in, so removing its link lasts.
-	FirstKeyHash string   `json:"firstKeyHash"`
-	Links        []Link   `json:"links"`
-	Invites      []Invite `json:"invites"`
+	FirstKeyHash string `json:"firstKeyHash"`
+	Links        []Link `json:"links"`
 }
 
-// Store keeps links and invites in a file. It is safe for concurrent use.
+// Store keeps links in a file. It is safe for concurrent use.
 type Store struct {
 	path  string
 	mutex sync.Mutex
@@ -75,12 +76,7 @@ func Open(path, firstKey string) (*Store, error) {
 			return link.KeyHash == edited.FirstKeyHash
 		})
 		edited.FirstKeyHash = firstHash
-		edited.Links = append(edited.Links, Link{
-			ID:      rand.Text(),
-			Name:    firstLinkName,
-			KeyHash: firstHash,
-			Choices: song.DefaultChoices(),
-		})
+		edited.Links = append(edited.Links, newLink(firstLinkName, firstKey))
 		return nil
 	})
 }
@@ -106,36 +102,18 @@ func (store *Store) All() []Link {
 	return slices.Clone(store.saved.Links)
 }
 
-// Create uses up an invite and returns the new link's key, which can't be read again.
-func (store *Store) Create(code, name string, choices song.Choices) (string, error) {
-	name, err := cleanName(name)
-	if err != nil {
-		return "", err
-	}
-	if err := choices.Validate(); err != nil {
-		return "", err
-	}
-
+// Create makes a link and its key, which can't be read again.
+func (store *Store) Create() (Link, string, error) {
 	key := rand.Text()
-	err = store.change(func(edited *contents) error {
-		position := findInvite(edited.Invites, code)
-		if position < 0 {
-			return ErrWrongCode
-		}
+	link := newLink(newLinkName, key)
+	err := store.change(func(edited *contents) error {
 		if len(edited.Links) >= maxLinks {
 			return ErrFull
 		}
-
-		edited.Invites = slices.Delete(edited.Invites, position, position+1)
-		edited.Links = append(edited.Links, Link{
-			ID:      rand.Text(),
-			Name:    name,
-			KeyHash: hashKey(key),
-			Choices: choices,
-		})
+		edited.Links = append(edited.Links, link)
 		return nil
 	})
-	return key, err
+	return link, key, err
 }
 
 // Update changes a link's name and choices.
@@ -197,7 +175,6 @@ func (store *Store) change(edit func(*contents) error) error {
 
 	edited := store.saved
 	edited.Links = slices.Clone(store.saved.Links)
-	edited.Invites = withoutExpired(store.saved.Invites)
 	if err := edit(&edited); err != nil {
 		return err
 	}
@@ -206,6 +183,17 @@ func (store *Store) change(edit func(*contents) error) error {
 	}
 	store.saved = edited
 	return nil
+}
+
+func newLink(name, key string) Link {
+	start := []rune(key)
+	return Link{
+		ID:       rand.Text(),
+		Name:     name,
+		KeyStart: string(start[:min(keyStartLength, len(start))]),
+		KeyHash:  hashKey(key),
+		Choices:  song.DefaultChoices(),
+	}
 }
 
 func findLink(links []Link, id string) int {

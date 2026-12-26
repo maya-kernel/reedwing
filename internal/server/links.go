@@ -32,30 +32,6 @@ func (server *server) openLink(writer http.ResponseWriter, request *http.Request
 	server.manifest(writer, request)
 }
 
-func (server *server) createLink(writer http.ResponseWriter, request *http.Request) {
-	var wanted struct {
-		Code string `json:"code"`
-		linkDetails
-	}
-	if !reply.Read(writer, request, &wanted) {
-		return
-	}
-	if server.wrongCodes.IsBlocked() {
-		reply.Error(writer, http.StatusTooManyRequests, "slow_down", "Too many wrong codes. Try again in a minute.")
-		return
-	}
-
-	key, err := server.options.Links.Create(wanted.Code, wanted.Name, wanted.Choices)
-	if errors.Is(err, links.ErrWrongCode) {
-		server.wrongCodes.Mistake()
-	}
-	if err != nil {
-		writeLinkError(writer, err)
-		return
-	}
-	reply.JSON(writer, http.StatusCreated, map[string]string{"key": key})
-}
-
 func (server *server) showLink(writer http.ResponseWriter, _ *http.Request, link links.Link) {
 	reply.JSON(writer, http.StatusOK, linkDetails{Name: link.Name, Choices: link.Choices})
 }
@@ -74,12 +50,8 @@ func (server *server) updateLink(writer http.ResponseWriter, request *http.Reque
 
 func writeLinkError(writer http.ResponseWriter, err error) {
 	switch {
-	case errors.Is(err, links.ErrWrongCode):
-		reply.Error(writer, http.StatusForbidden, "wrong_code", "This code is wrong, used or too old.")
 	case errors.Is(err, links.ErrName):
 		reply.Error(writer, http.StatusBadRequest, "invalid_name", "Use a name of 1 to 40 characters.")
-	case errors.Is(err, links.ErrFull):
-		reply.Error(writer, http.StatusConflict, "full", "There are too many links. Ask your host to remove one.")
 	case errors.Is(err, song.ErrChoice):
 		reply.Error(writer, http.StatusBadRequest, "invalid_choices", "One of the choices doesn't exist.")
 	default:

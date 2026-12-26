@@ -15,21 +15,28 @@ const updateNotes = {
 };
 
 const element = (selector) => document.querySelector(selector);
+const createAccountForm = element("#create-account");
 const signInForm = element("#sign-in");
 const dashboard = element("#dashboard");
 const settingsForm = element("#settings");
 
 let state;
 let testNotice = "";
+// The key made last, until it is hidden. The server can't show it again.
+let newKey;
 
 start();
 
 function start() {
+  createAccountForm.addEventListener("submit", createAccount);
   signInForm.addEventListener("submit", signIn);
   element("#sign-out").addEventListener("click", signOut);
   element("#test").addEventListener("click", playTestSong);
   element("#update").addEventListener("click", () => change("POST", "/update"));
-  element("#invite").addEventListener("click", () => change("POST", "/invites"));
+  element("#create-key").addEventListener("click", createKey);
+  element("#hide-key").addEventListener("click", hideKey);
+  element("#copy-key").addEventListener("click", () => copyNewKey("#copy-key", newKey.key, "Copy key"));
+  element("#copy-setup-link").addEventListener("click", () => copyNewKey("#copy-setup-link", setupLink(), "Copy setup link"));
   settingsForm.addEventListener("change", saveSettings);
   settingsForm.addEventListener("submit", (event) => event.preventDefault());
 
@@ -39,18 +46,38 @@ function start() {
   }, refreshMs);
 }
 
+async function createAccount(event) {
+  event.preventDefault();
+  const { password, passwordAgain } = createAccountForm.elements;
+  if (password.value !== passwordAgain.value) {
+    showProblem(createAccountForm, "The two passwords are different.");
+    return;
+  }
+  await enter(createAccountForm, "/account");
+}
+
 async function signIn(event) {
   event.preventDefault();
-  const problem = signInForm.querySelector(".problem");
+  await enter(signInForm, "/session");
+}
+
+async function enter(form, address) {
+  const { userName, password } = form.elements;
   try {
-    await send("POST", "/session", { body: { key: signInForm.elements.key.value.trim() } });
-    problem.hidden = true;
-    signInForm.reset();
-    await refresh();
+    await send("POST", address, { body: { userName: userName.value, password: password.value } });
   } catch (error) {
-    problem.textContent = error.message;
-    problem.hidden = false;
+    showProblem(form, error.message);
+    return;
   }
+  showProblem(form, "");
+  form.reset();
+  await refresh();
+}
+
+function showProblem(form, message) {
+  const problem = form.querySelector(".problem");
+  problem.textContent = message;
+  problem.hidden = !message;
 }
 
 async function signOut() {
@@ -72,8 +99,10 @@ async function refresh() {
   try {
     state = await send("GET", "/state");
   } catch (error) {
-    if (error.code === "signed_out") {
-      showSignIn();
+    if (error.code === "no_account") {
+      showForm(createAccountForm);
+    } else if (error.code === "signed_out") {
+      showForm(signInForm);
     } else {
       showOffline(error.message);
     }
@@ -82,11 +111,18 @@ async function refresh() {
   show();
 }
 
-function showSignIn() {
-  const wasHidden = signInForm.hidden;
+function showForm(form) {
+  const wasHidden = form.hidden;
+  hideForms();
+  newKey = undefined;
   dashboard.hidden = true;
-  signInForm.hidden = false;
-  if (wasHidden) signInForm.elements.key.focus();
+  form.hidden = false;
+  if (wasHidden) form.elements.userName.focus();
+}
+
+function hideForms() {
+  createAccountForm.hidden = true;
+  signInForm.hidden = true;
 }
 
 function showOffline(message) {
@@ -97,7 +133,7 @@ function showOffline(message) {
 }
 
 function show() {
-  signInForm.hidden = true;
+  hideForms();
   dashboard.hidden = false;
   setAvailable(true);
 
@@ -105,8 +141,8 @@ function show() {
   showStatus(problem ? "Slow start" : "Working", Boolean(problem));
   showNotice(testNotice || problem);
   showFigures();
+  showNewKey();
   showLinks();
-  showInvites();
   showSettings();
 }
 
@@ -148,11 +184,48 @@ function showFigures() {
   button.disabled = isRunning;
 }
 
+async function createKey() {
+  try {
+    newKey = await send("POST", "/links");
+    testNotice = "";
+  } catch (error) {
+    testNotice = error.message;
+  }
+  await refresh();
+  if (newKey) element("#copy-key").focus();
+}
+
+function showNewKey() {
+  if (!state.links.some((link) => link.id === newKey?.id)) newKey = undefined;
+  element("#new-key").hidden = !newKey;
+  element("#new-key-text").textContent = newKey?.key ?? "";
+}
+
+function hideKey() {
+  newKey = undefined;
+  showNewKey();
+  element("#create-key").focus();
+}
+
+// Opens the public page with the key filled in.
+const setupLink = () => `${state.settings.publicAddress}/#${newKey.key}`;
+
+async function copyNewKey(button, text, usualWords) {
+  const label = element(`${button} span`);
+  try {
+    await copyText(text);
+    showBriefly(label, "Copied", usualWords);
+  } catch {
+    showBriefly(label, "Couldn't copy", usualWords);
+  }
+}
+
 function showLinks() {
   element("#links").hidden = state.links.length === 0;
   element("#no-links").hidden = state.links.length > 0;
   showRows("#links", "#link-row", state.links, (link) => link.id, addLinkActions, (row, link) => {
     row.querySelector(".name").textContent = link.name;
+    row.querySelector(".key-start").textContent = `${link.keyStart}…`;
     row.querySelector(".sound").textContent = soundNames[link.choices.sound];
     row.querySelector(".places").textContent = placeNames[link.choices.places];
     row.querySelector(".last-used").textContent = daysAgo(link.lastUsed);
@@ -176,29 +249,6 @@ function askToRemove(id) {
   // just been left.
   dialog.querySelector(".danger").onclick = () => change("DELETE", `/links/${id}`);
   dialog.showModal();
-}
-
-function showInvites() {
-  element("#invites").hidden = state.invites.length === 0;
-  element("#no-invites").hidden = state.invites.length > 0;
-  showRows("#invites", "#invite-row", state.invites, (invite) => invite.code, addInviteActions, (row, invite) => {
-    row.querySelector(".code").textContent = invite.code;
-    row.querySelector(".ends").textContent = endsIn(invite.expiresAt);
-    row.querySelector(".danger").setAttribute("aria-label", `Remove ${invite.code}`);
-  });
-}
-
-function addInviteActions(row, code) {
-  row.querySelector(".copy").addEventListener("click", async () => {
-    const label = row.querySelector(".copy span");
-    try {
-      await copyText(`${state.settings.publicAddress}/#${code}`);
-      showBriefly(label, "Copied", "Copy link");
-    } catch {
-      showBriefly(label, "Couldn't copy", "Copy link");
-    }
-  });
-  row.querySelector(".danger").addEventListener("click", () => change("DELETE", `/invites/${code}`));
 }
 
 // Keeps rows that are still there, so the one being used never loses the keyboard focus.
@@ -279,11 +329,6 @@ function daysAgo(day) {
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   return `${days} days ago`;
-}
-
-function endsIn(time) {
-  const days = Math.ceil((Date.parse(time) - Date.now()) / dayMs);
-  return days <= 1 ? "Within a day" : `In ${days} days`;
 }
 
 const oneDecimal = (value) => String(Math.round(value * 10) / 10);

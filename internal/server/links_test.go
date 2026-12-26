@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -61,19 +60,17 @@ func newFixture(t *testing.T, source audio.Source, listenerLimit int) *fixture {
 	return fixture
 }
 
-// createLink goes through the public page's own call.
+// createLink sets up a new key through the public page's own call.
 func (fixture *fixture) createLink(t *testing.T, details string) string {
 	t.Helper()
-	invite, err := fixture.store.NewInvite()
+	_, key, err := fixture.store.Create()
 	if err != nil {
 		t.Fatal(err)
 	}
-	reply := send(fixture.handler, http.MethodPost, "/links", `{"code":"`+invite.Code+`",`+details+`}`, nil)
-	var created struct{ Key string }
-	if err := json.Unmarshal(reply.Body.Bytes(), &created); err != nil || reply.Code != http.StatusCreated {
+	if reply := send(fixture.handler, http.MethodPut, "/links/mine", details, bearer(key)); reply.Code != http.StatusNoContent {
 		t.Fatalf("answered %d %s", reply.Code, reply.Body)
 	}
-	return created.Key
+	return key
 }
 
 func bearer(key string) map[string]string {
@@ -82,8 +79,8 @@ func bearer(key string) map[string]string {
 
 func TestALinksChoicesAreUsed(t *testing.T) {
 	fixture := newFixture(t, fakeSource{}, 5)
-	music := fixture.createLink(t, `"name":"Phone","choices":{"sound":"small","places":"music"}`)
-	everywhere := fixture.createLink(t, `"name":"Laptop","choices":{"sound":"best","places":"all"}`)
+	music := fixture.createLink(t, `{"name":"Phone","choices":{"sound":"small","places":"music"}}`)
+	everywhere := fixture.createLink(t, `{"name":"Laptop","choices":{"sound":"best","places":"all"}}`)
 
 	for key, want := range map[string]song.Places{music: song.MusicOnly, everywhere: song.MusicAndVideos} {
 		reply := send(fixture.handler, http.MethodPost, "/v1/match", `{"title":"Song"}`, bearer(key))
@@ -126,30 +123,19 @@ func TestOpeningALink(t *testing.T) {
 	}
 }
 
-func TestGuessingCodesIsSlowedDown(t *testing.T) {
+func TestOnlyARightKeyCanBeSetUp(t *testing.T) {
 	fixture := newFixture(t, fakeSource{}, 5)
-	invite, err := fixture.store.NewInvite()
-	if err != nil {
-		t.Fatal(err)
-	}
-	try := func(code string) int {
-		body := `{"code":"` + code + `","name":"Laptop","choices":{"sound":"best","places":"all"}}`
-		return send(fixture.handler, http.MethodPost, "/links", body, nil).Code
-	}
-
-	for range maxWrongCodes {
-		if status := try("AAAA-AAAA"); status != http.StatusForbidden {
-			t.Fatalf("answered %d", status)
+	details := `{"name":"Laptop","choices":{"sound":"best","places":"all"}}`
+	for _, wrong := range []string{"", "wrong", key[:len(key)-1]} {
+		if reply := send(fixture.handler, http.MethodPut, "/links/mine", details, bearer(wrong)); reply.Code != http.StatusUnauthorized {
+			t.Errorf("%q answered %d", wrong, reply.Code)
 		}
-	}
-	if status := try(invite.Code); status != http.StatusTooManyRequests {
-		t.Fatalf("answered %d after too many wrong codes", status)
 	}
 }
 
 func TestTooManyListeners(t *testing.T) {
 	fixture := newFixture(t, fakeSource{}, 1)
-	second := fixture.createLink(t, `"name":"Phone","choices":{"sound":"best","places":"all"}`)
+	second := fixture.createLink(t, `{"name":"Phone","choices":{"sound":"best","places":"all"}}`)
 
 	if reply := send(fixture.handler, http.MethodGet, "/v1/stream/"+knownID, "", bearer(key)); reply.Code != http.StatusOK {
 		t.Fatalf("answered the first listener %d", reply.Code)

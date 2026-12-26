@@ -10,12 +10,7 @@ import (
 	"strings"
 )
 
-const (
-	// The first link's key, from before Reedwing had more than one.
-	linkKeyFile  = "key"
-	adminKeyFile = "admin-key"
-	minKeyLength = 16
-)
+const minKeyLength = 16
 
 // environment is what is set outside Reedwing, before it starts.
 type environment struct {
@@ -55,9 +50,9 @@ func variable(name, fallback string) string {
 	return fallback
 }
 
-// loadKey returns a saved key, making it the first time.
-func loadKey(dataFolder, name string) (string, error) {
-	path := filepath.Join(dataFolder, name)
+// loadKey returns the first link's key, making it the first time.
+func loadKey(dataFolder string) (string, error) {
+	path := filepath.Join(dataFolder, "key")
 	saved, err := os.ReadFile(path)
 	if err == nil {
 		key := strings.TrimSpace(string(saved))

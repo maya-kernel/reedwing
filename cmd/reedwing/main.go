@@ -39,19 +39,16 @@ func run(arguments []string) error {
 	case "":
 		return serve(environment)
 	case "key":
-		return printKey(environment.dataFolder, linkKeyFile)
-	case "admin":
-		return printKey(environment.dataFolder, adminKeyFile)
+		return printKey(environment.dataFolder)
 	case "check":
 		return checkPlayback(environment)
 	default:
-		return errors.New(`unknown command; use "admin" to print the admin page's key, ` +
-			`"key" to print the first link's key or "check" to play a test song`)
+		return errors.New(`unknown command; use "key" to print the first link's key or "check" to play a test song`)
 	}
 }
 
-func printKey(dataFolder, name string) error {
-	key, err := loadKey(dataFolder, name)
+func printKey(dataFolder string) error {
+	key, err := loadKey(dataFolder)
 	if err != nil {
 		return err
 	}

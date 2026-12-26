@@ -24,7 +24,7 @@ var (
 
 // Settings is everything the host can change.
 type Settings struct {
-	// PublicAddress is where invited people open the public page.
+	// PublicAddress is where people open the public page.
 	PublicAddress  string `json:"publicAddress"`
 	MaxListeners   int    `json:"maxListeners"`
 	CacheMegabytes int64  `json:"cacheMegabytes"`
