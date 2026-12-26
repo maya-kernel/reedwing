@@ -110,10 +110,10 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("DELETE /admin/outside/address", admin.requireSession(admin.forgetAddress))
 }
 
-// showPage opens the page for making links to visitors from outside.
+// showPage gives visitors from outside the page for making links instead.
 func showPage(writer http.ResponseWriter, request *http.Request) {
 	if !outside.IsFromHome(request) {
-		http.Redirect(writer, request, "/configure", http.StatusFound)
+		pages.Public(writer, request)
 		return
 	}
 	pages.Admin(writer, request)

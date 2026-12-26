@@ -2,6 +2,8 @@ package admin
 
 import (
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -25,11 +27,16 @@ func TestVisitorsFromOutsideHaveNoAdminPage(t *testing.T) {
 			}
 		}
 		page := fixture.send(http.MethodGet, "/", "", headers)
-		if page.Code != http.StatusFound || page.Header().Get("Location") != "/configure" {
-			t.Errorf("the page answers %s with %d and leads to %q", name, page.Code, page.Header().Get("Location"))
+		if !uses(page, "public.js") || uses(page, "admin.js") {
+			t.Errorf("%s doesn't get the page for making links, but %d", name, page.Code)
 		}
 	}
-	if page := fixture.send(http.MethodGet, "/", "", nil); page.Code != http.StatusOK {
-		t.Errorf("at home, the page answered %d", page.Code)
+	if page := fixture.send(http.MethodGet, "/", "", nil); !uses(page, "admin.js") {
+		t.Errorf("at home, the admin page answered %d", page.Code)
 	}
+}
+
+// uses says whether an answer is the page that runs a script.
+func uses(page *httptest.ResponseRecorder, script string) bool {
+	return page.Code == http.StatusOK && strings.Contains(page.Body.String(), "/assets/"+script)
 }
