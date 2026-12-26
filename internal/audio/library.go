@@ -25,11 +25,15 @@ const (
 	patience = 4 * time.Second
 )
 
-// ErrBusy means too many songs are loading already.
-var ErrBusy = errors.New("too many songs are loading")
+var (
+	// ErrBusy means too many songs are loading already.
+	ErrBusy = errors.New("too many songs are loading")
+	// ErrNotThere means a source doesn't have a song, which is nothing unusual.
+	ErrNotThere = errors.New("the source doesn't have this song")
+)
 
 // Source fetches a song's audio by the id it has where it comes from. The size is -1
-// when unknown.
+// when unknown. Reading stops when the context ends.
 type Source interface {
 	OpenAudio(ctx context.Context, id string) (io.ReadCloser, int64, error)
 }
@@ -48,6 +52,8 @@ const (
 	smallFile kind = "small file"
 	// cloud is the only kind there is of a song on SoundCloud.
 	cloud kind = "cloud"
+	// lossless is for those allowed to have it, and not every song has it.
+	lossless kind = "lossless"
 )
 
 type songKey struct {
@@ -60,12 +66,15 @@ type Options struct {
 	// Folder is emptied on start: its files are temporary.
 	Folder   string
 	MaxBytes int64
-	// All but the last are for YouTube.
-	Quick      Source
-	Better     Source
-	Small      Source
-	File       Source
-	SmallFile  Source
+	// These are for YouTube.
+	Quick     Source
+	Better    Source
+	Small     Source
+	File      Source
+	SmallFile Source
+	// Lossless finds the song of a YouTube video elsewhere.
+	Lossless Source
+
 	SoundCloud Source
 	// QuickMaxBytes is the longest song Quick can deliver whole. Longer ones come
 	// from the other sources. 0 means any length.
@@ -110,14 +119,17 @@ func Open(options Options) (*Library, error) {
 		stop:    stop,
 		slots: map[kind]chan struct{}{
 			quick: quickSlots, better: slowSlots, small: slowSlots, file: slowSlots, smallFile: slowSlots, cloud: slowSlots,
+			lossless: make(chan struct{}, losslessAtOnce),
 		},
 		sources: map[kind]Source{
 			quick: options.Quick, better: options.Better, small: options.Small,
 			file: options.File, smallFile: options.SmallFile, cloud: options.SoundCloud,
+			lossless: options.Lossless,
 		},
 		limits: map[kind]int64{
 			quick: quickLimit, better: maxSongBytes, small: maxSongBytes,
 			file: maxSongBytes, smallFile: maxSongBytes, cloud: maxSongBytes,
+			lossless: maxSongBytes,
 		},
 		maxBytes:  options.MaxBytes,
 		downloads: map[songKey]*download{},
@@ -151,6 +163,9 @@ func (library *Library) Prepare(address song.Address, sound song.Sound) error {
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 
+	if library.canBeLossless(address, sound) {
+		return library.prepareLossless(address)
+	}
 	if library.downloads[tappedKey(address)] != nil {
 		return nil
 	}
@@ -160,6 +175,12 @@ func (library *Library) Prepare(address song.Address, sound song.Sound) error {
 
 // Play returns a song's audio once it can be read. The caller closes it.
 func (library *Library) Play(ctx context.Context, address song.Address, sound song.Sound) (*Stream, error) {
+	if stream := library.playLossless(ctx, address, sound); stream != nil {
+		return stream, nil
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	key, first, err := library.choose(address, sound)
 	if err != nil {
 		return nil, err
@@ -323,35 +344,46 @@ func (library *Library) findOrStart(key songKey) (*download, error) {
 
 	library.fileCount++
 	path := filepath.Join(library.options.Folder, fmt.Sprintf("%d.audio", library.fileCount))
+	ctx, cancel := context.WithCancel(library.ctx)
 	started := newDownload(path)
 	started.lastUsed = time.Now()
+	started.cancel = cancel
 	library.downloads[key] = started
-	library.running.Go(func() { library.fetch(key, started) })
+	library.running.Go(func() {
+		defer cancel()
+		library.fetch(ctx, key, started)
+	})
 	return started, nil
 }
 
-func (library *Library) fetch(key songKey, target *download) {
-	slot := library.slots[key.kind]
-	select {
-	case slot <- struct{}{}:
-		defer func() { <-slot }()
-	case <-library.ctx.Done():
-		target.finish(library.ctx.Err())
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(library.ctx, downloadTimeout)
-	defer cancel()
-	err := target.run(ctx, library.sources[key.kind], key.id, library.limits[key.kind])
+func (library *Library) fetch(ctx context.Context, key songKey, target *download) {
+	err := library.waitAndRun(ctx, key, target)
 
 	library.mutex.Lock()
 	defer library.mutex.Unlock()
 	if err != nil {
-		slog.Warn("could not fetch a song", "kind", key.kind, "id", key.id, "error", err)
+		if !errors.Is(err, ErrNotThere) && ctx.Err() == nil {
+			slog.Warn("could not fetch a song", "kind", key.kind, "id", key.id, "error", err)
+		}
 		library.forget(key, target)
 		return
 	}
 	library.makeRoom()
+}
+
+func (library *Library) waitAndRun(ctx context.Context, key songKey, target *download) error {
+	slot := library.slots[key.kind]
+	select {
+	case slot <- struct{}{}:
+		defer func() { <-slot }()
+	case <-ctx.Done():
+		target.finish(ctx.Err())
+		return ctx.Err()
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
+	defer cancel()
+	return target.run(ctx, library.sources[key.kind], key.id, library.limits[key.kind])
 }
 
 // makeRoom deletes the songs unused for longest. It needs the mutex held.

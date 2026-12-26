@@ -20,6 +20,7 @@ const (
 
 	mp4Type  = "audio/mp4"
 	webmType = "audio/webm"
+	flacType = "audio/flac"
 )
 
 var (
@@ -41,6 +42,9 @@ type download struct {
 	contentType string
 	isFinished  bool
 	err         error
+
+	// cancel stops the download. It is set once, before anyone else can see the download.
+	cancel context.CancelFunc
 
 	// Guarded by the library's mutex.
 	readers      int
@@ -254,6 +258,9 @@ func audioType(signature []byte) (string, bool) {
 	}
 	if bytes.Equal(signature[4:8], []byte("ftyp")) {
 		return mp4Type, true
+	}
+	if bytes.HasPrefix(signature, []byte("fLaC")) {
+		return flacType, true
 	}
 	return "", false
 }

@@ -13,6 +13,8 @@ type Sound string
 const (
 	BestSound  Sound = "best"
 	SmallSound Sound = "small"
+	// LosslessSound isn't a choice: it is what the best is for keys the host allows it.
+	LosslessSound Sound = "lossless"
 )
 
 // Places says where to search.
