@@ -14,6 +14,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/catalogue"
 	"github.com/maya-kernel/reedwing/internal/covers"
 	"github.com/maya-kernel/reedwing/internal/links"
+	"github.com/maya-kernel/reedwing/internal/listed"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/song"
@@ -78,7 +79,11 @@ func newCatalogue(t *testing.T) *catalogue.Catalogue {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return catalogue.New(source, covers)
+	songs, err := listed.Open(source, filepath.Join(t.TempDir(), "songs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return catalogue.New(source, covers, songs)
 }
 
 // createLink sets up a new key through the public page's own call.

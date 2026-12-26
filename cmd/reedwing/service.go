@@ -15,6 +15,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/finder"
 	"github.com/maya-kernel/reedwing/internal/lavalink"
 	"github.com/maya-kernel/reedwing/internal/links"
+	"github.com/maya-kernel/reedwing/internal/listed"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/outside"
 	"github.com/maya-kernel/reedwing/internal/pages"
@@ -76,6 +77,11 @@ func openService(environment environment) (*service, error) {
 		return nil, err
 	}
 
+	listedSongs, err := listed.Open(youTubeMusic, filepath.Join(environment.dataFolder, "songs.json"))
+	if err != nil {
+		return nil, err
+	}
+
 	program := ytdlp.New(environment.ytdlpPath)
 	program.UseAccount(cookies)
 	updater, err := ytdlp.NewUpdater(program, filepath.Join(environment.dataFolder, "yt-dlp"))
@@ -83,7 +89,7 @@ func openService(environment environment) (*service, error) {
 		return nil, err
 	}
 	tidalAccount := tidal.NewAccount(environment.tidalKeeperURL)
-	tidalSource := tidal.NewSource(tidalAccount, environment.tidalURL, youTubeMusic)
+	tidalSource := tidal.NewSource(tidalAccount, environment.tidalURL, listedSongs)
 	library, err := audio.Open(audio.Options{
 		Folder:        filepath.Join(environment.dataFolder, "audio"),
 		MaxBytes:      settingStore.Current().CacheMegabytes * bytesPerMegabyte,
@@ -117,7 +123,7 @@ func openService(environment environment) (*service, error) {
 		Settings:  settingStore,
 		Finder:    finder.New(catalogues, program, program.SoundCloud()),
 		Library:   library,
-		Catalogue: catalogue.New(youTubeMusic, covers),
+		Catalogue: catalogue.New(youTubeMusic, covers, listedSongs),
 		Skips:     skips.New(),
 		Lossless:  tidalSource,
 		Stations:  stations.New(),
@@ -138,7 +144,7 @@ func openService(environment environment) (*service, error) {
 	})
 	mux.HandleFunc(outside.CheckPattern, access.AnswerCheck)
 	pages.AddAssets(mux)
-	stopWork := startWork(login.Run, covers.Run, tidalAccount.Run, access.Run)
+	stopWork := startWork(login.Run, covers.Run, listedSongs.Run, tidalAccount.Run, access.Run)
 	return &service{handler: mux, library: library, updater: updater, stopWork: stopWork}, nil
 }
 

@@ -121,7 +121,8 @@ func (source *Source) matchOf(ctx context.Context, videoID string) (match, error
 	return source.matches.Get(ctx, videoID, func(ctx context.Context) (match, error) {
 		song, err := source.songs.Song(ctx, videoID)
 		if errors.Is(err, ytmusic.ErrNotFound) || err == nil && len(song.Artists) == 0 {
-			return match{}, nil
+			// Not kept: the video may be in a list soon, and that says what it is.
+			return match{}, audio.ErrNotThere
 		}
 		if err != nil {
 			return match{}, err

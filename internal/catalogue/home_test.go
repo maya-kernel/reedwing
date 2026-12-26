@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/maya-kernel/reedwing/internal/covers"
+	"github.com/maya-kernel/reedwing/internal/listed"
 	"github.com/maya-kernel/reedwing/internal/music"
+	"github.com/maya-kernel/reedwing/internal/song"
 	"github.com/maya-kernel/reedwing/internal/ytmusic"
 )
 
@@ -40,7 +42,11 @@ func savedMusic(t *testing.T, areReleasesBroken bool) *Catalogue {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return New(source, covers)
+	songs, err := listed.Open(source, filepath.Join(t.TempDir(), "songs.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return New(source, covers, songs)
 }
 
 func rowIDs(rows []music.Row) []string {
@@ -77,5 +83,20 @@ func TestOneBrokenRowDoesNotEmptyHome(t *testing.T) {
 	rows, err := catalogue.Home(t.Context(), HomeWishes{Country: "IN", IsWanted: everything})
 	if err != nil || !slices.Equal(rowIDs(rows), []string{"top-songs", "popular-artists", "countries"}) {
 		t.Errorf("got %v, %v", rowIDs(rows), err)
+	}
+}
+
+func TestListedSongsAreRemembered(t *testing.T) {
+	catalogue := savedMusic(t, false)
+	page, err := catalogue.Playlist(t.Context(), "PLexample", "IN")
+	if err != nil || len(page.Songs) == 0 {
+		t.Fatalf("got %d songs, %v", len(page.Songs), err)
+	}
+	for _, shown := range page.Songs {
+		videoID, _ := song.VideoFromID(shown.ID)
+		known, err := catalogue.listed.Song(t.Context(), videoID)
+		if err != nil || known.Title != shown.Title || !slices.Equal(known.Artists, shown.Artists) {
+			t.Errorf("%s: got %q, %v", shown.Title, known.Title, err)
+		}
 	}
 }

@@ -30,7 +30,7 @@ func (catalogue *Catalogue) Import(ctx context.Context, link string) (music.Play
 	page, err := catalogue.imports.Get(ctx, playlistID, func(ctx context.Context) (music.PlaylistPage, error) {
 		return catalogue.source.Playlist(ctx, playlistID, "", maxImportSongs)
 	})
-	page.Songs = catalogue.covers.Improve(ctx, page.Songs, page.Songs, "")
+	page.Songs = catalogue.show(ctx, page.Songs, page.Songs, "")
 	return page, err
 }
 

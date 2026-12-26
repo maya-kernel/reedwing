@@ -134,6 +134,17 @@ func TestSongsAreFetchedOneAtATime(t *testing.T) {
 	second.Close()
 }
 
+func TestAVideoIsLookedUpAgainOnceItIsKnown(t *testing.T) {
+	source, _ := openSource(t, newFakeTidal(t))
+	if source.PlaysSongOf(t.Context(), "unknown") {
+		t.Error("nobody knows this video")
+	}
+	source.songs.(fakeSongs)["unknown"] = source.songs.(fakeSongs)["video"]
+	if !source.PlaysSongOf(t.Context(), "unknown") {
+		t.Error("the video isn't looked up any more")
+	}
+}
+
 func TestTidalIsNotAskedWithoutNeed(t *testing.T) {
 	tidal := newFakeTidal(t)
 	source, account := openSource(t, tidal)

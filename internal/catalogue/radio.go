@@ -43,5 +43,5 @@ func (catalogue *Catalogue) radio(
 	songs, err := catalogue.radios.Get(ctx, join(id, country), func(ctx context.Context) ([]music.Song, error) {
 		return ask(ctx, id, country)
 	})
-	return catalogue.covers.Improve(ctx, songs, songs, country), err
+	return catalogue.show(ctx, songs, songs, country), err
 }

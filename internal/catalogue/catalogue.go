@@ -11,6 +11,7 @@ import (
 
 	"github.com/maya-kernel/reedwing/internal/covers"
 	"github.com/maya-kernel/reedwing/internal/kept"
+	"github.com/maya-kernel/reedwing/internal/listed"
 	"github.com/maya-kernel/reedwing/internal/music"
 	"github.com/maya-kernel/reedwing/internal/song"
 	"github.com/maya-kernel/reedwing/internal/ytmusic"
@@ -39,6 +40,7 @@ var ErrQuestion = errors.New("this doesn't name a song")
 type Catalogue struct {
 	source *ytmusic.Client
 	covers *covers.Covers
+	listed *listed.Songs
 
 	searches    *kept.Answers[ytmusic.Found]
 	suggestions *kept.Answers[[]string]
@@ -57,10 +59,11 @@ type Catalogue struct {
 }
 
 // New makes a catalogue.
-func New(source *ytmusic.Client, covers *covers.Covers) *Catalogue {
+func New(source *ytmusic.Client, covers *covers.Covers, listed *listed.Songs) *Catalogue {
 	return &Catalogue{
 		source:      source,
 		covers:      covers,
+		listed:      listed,
 		searches:    kept.New[ytmusic.Found](searchesLast, answerTimeout, manyAnswers),
 		suggestions: kept.New[[]string](searchesLast, answerTimeout, manyAnswers),
 		artists:     kept.New[music.ArtistPage](pagesLast, answerTimeout, manyAnswers),
@@ -85,7 +88,8 @@ func (catalogue *Catalogue) Search(ctx context.Context, text string, kind ytmusi
 	found, err := catalogue.searches.Get(ctx, key, func(ctx context.Context) (ytmusic.Found, error) {
 		return catalogue.source.Search(ctx, text, kind, country)
 	})
-	found.Videos = catalogue.covers.Improve(ctx, found.Videos, found.Songs, country)
+	found.Songs = catalogue.show(ctx, found.Songs, found.Songs, country)
+	found.Videos = catalogue.show(ctx, found.Videos, found.Songs, country)
 	return found, err
 }
 
@@ -102,16 +106,18 @@ func (catalogue *Catalogue) Artist(ctx context.Context, id, country string) (mus
 	page, err := catalogue.artists.Get(ctx, join(id, country), func(ctx context.Context) (music.ArtistPage, error) {
 		return catalogue.source.Artist(ctx, id, country)
 	})
-	page.Songs = catalogue.covers.Improve(ctx, page.Songs, page.Songs, country)
-	page.Videos = catalogue.covers.Improve(ctx, page.Videos, page.Songs, country)
+	page.Songs = catalogue.show(ctx, page.Songs, page.Songs, country)
+	page.Videos = catalogue.show(ctx, page.Videos, page.Songs, country)
 	return page, err
 }
 
 // Album returns a release with its songs.
 func (catalogue *Catalogue) Album(ctx context.Context, id, country string) (music.AlbumPage, error) {
-	return catalogue.albums.Get(ctx, join(id, country), func(ctx context.Context) (music.AlbumPage, error) {
+	page, err := catalogue.albums.Get(ctx, join(id, country), func(ctx context.Context) (music.AlbumPage, error) {
 		return catalogue.source.Album(ctx, id, country)
 	})
+	page.Songs = catalogue.show(ctx, page.Songs, page.Songs, country)
+	return page, err
 }
 
 // Playlist returns a playlist with the songs a page shows.
@@ -119,7 +125,7 @@ func (catalogue *Catalogue) Playlist(ctx context.Context, id, country string) (m
 	page, err := catalogue.playlists.Get(ctx, join(id, country), func(ctx context.Context) (music.PlaylistPage, error) {
 		return catalogue.source.Playlist(ctx, id, country, maxPageSongs)
 	})
-	page.Songs = catalogue.covers.Improve(ctx, page.Songs, page.Songs, country)
+	page.Songs = catalogue.show(ctx, page.Songs, page.Songs, country)
 	return page, err
 }
 
@@ -174,6 +180,13 @@ func (catalogue *Catalogue) findSong(ctx context.Context, id string, query song.
 }
 
 // tidy makes the same words typed differently one question.
+// show remembers a list of songs and gives its videos better pictures. Known are songs that
+// came with them.
+func (catalogue *Catalogue) show(ctx context.Context, songs, known []music.Song, country string) []music.Song {
+	catalogue.listed.Remember(songs)
+	return catalogue.covers.Improve(ctx, songs, known, country)
+}
+
 func tidy(text string) string {
 	return strings.ToLower(strings.Join(strings.Fields(text), " "))
 }
