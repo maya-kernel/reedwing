@@ -33,7 +33,7 @@ func (server *server) prepare(writer http.ResponseWriter, request *http.Request,
 		writeUnknownSong(writer)
 		return
 	}
-	if err := server.options.Library.Prepare(address, link.Choices.Sound); err != nil {
+	if err := server.options.Library.Prepare(address, link.Sound()); err != nil {
 		writePlaybackError(writer, err)
 		return
 	}
@@ -47,15 +47,17 @@ func (server *server) stream(writer http.ResponseWriter, request *http.Request, 
 		})(writer, request, link)
 		return
 	}
-	server.sendSong(writer, request, link, server.options.Library.Play)
+	server.sendSong(writer, request, link, link.Sound(), server.options.Library.Play)
 }
 
+// download never gives a lossless copy: that sound comes from an account that is only for
+// listening.
 func (server *server) download(writer http.ResponseWriter, request *http.Request, link links.Link) {
-	server.sendSong(writer, request, link, server.options.Library.Download)
+	server.sendSong(writer, request, link, link.Choices.Sound, server.options.Library.Download)
 }
 
 func (server *server) sendSong(
-	writer http.ResponseWriter, request *http.Request, link links.Link,
+	writer http.ResponseWriter, request *http.Request, link links.Link, sound song.Sound,
 	open func(ctx context.Context, address song.Address, sound song.Sound) (*audio.Stream, error),
 ) {
 	address, isValid := song.AddressFromID(request.PathValue("id"))
@@ -69,7 +71,7 @@ func (server *server) sendSong(
 	}
 	defer done()
 
-	stream, err := open(ctx, address, link.Choices.Sound)
+	stream, err := open(ctx, address, sound)
 	if ctx.Err() != nil && err != nil {
 		return
 	}

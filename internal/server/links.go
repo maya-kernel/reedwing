@@ -40,12 +40,14 @@ func (server *server) openLink(writer http.ResponseWriter, request *http.Request
 func (server *server) showLink(writer http.ResponseWriter, _ *http.Request, link links.Link) {
 	reply.JSON(writer, http.StatusOK, struct {
 		linkDetails
-		Abilities []ability.Ability `json:"abilities"`
-		Languages []music.Language  `json:"languages"`
+		Abilities   []ability.Ability `json:"abilities"`
+		Languages   []music.Language  `json:"languages"`
+		HasLossless bool              `json:"hasLossless"`
 	}{
 		linkDetails: linkDetails{Name: link.Name, Choices: link.Choices},
 		Abilities:   server.granted(link),
 		Languages:   music.Languages(),
+		HasLossless: link.HasLossless,
 	})
 }
 

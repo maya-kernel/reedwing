@@ -45,6 +45,8 @@ type Link struct {
 	IsOff    bool         `json:"isOff"`
 	// Exceptions are the host's switches for this link alone.
 	Exceptions ability.Exceptions `json:"exceptions,omitempty"`
+	// HasLossless is off until the host switches it on: it uses the host's own account.
+	HasLossless bool `json:"hasLossless,omitempty"`
 	// LastUsed is a day in UTC, or empty. Nothing finer is kept about people.
 	LastUsed string `json:"lastUsed"`
 }
@@ -145,6 +147,19 @@ func (store *Store) SetExceptions(id string, exceptions ability.Exceptions) erro
 		return err
 	}
 	return store.changeLink(id, func(link *Link) { link.Exceptions = exceptions })
+}
+
+// AllowLossless lets a link play lossless songs, or stops it.
+func (store *Store) AllowLossless(id string, isAllowed bool) error {
+	return store.changeLink(id, func(link *Link) { link.HasLossless = isAllowed })
+}
+
+// Sound returns what a link's songs sound like.
+func (link Link) Sound() song.Sound {
+	if link.HasLossless && link.Choices.Sound == song.BestSound {
+		return song.LosslessSound
+	}
+	return link.Choices.Sound
 }
 
 // Remove deletes a link for good.
