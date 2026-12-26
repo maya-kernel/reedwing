@@ -13,6 +13,22 @@ Authorization: Bearer <key>
 Media players that can't send headers may add `?access_token=<key>` to a stream
 address instead.
 
+## A link instead of an address and a key
+
+An addon may give people one link that holds both:
+
+```
+https://music.example.com/<key>/manifest.json
+```
+
+A player that accepts links takes off `/manifest.json`. The last part of what is left is
+the key, and everything before it is the address. It then makes the calls below as usual.
+
+Asked with that key, the link answers with the same JSON as `/manifest`, or `401` when the
+key is wrong or switched off. A browser, which asks for `text/html`, gets a page for
+changing the link's choices. Links are optional: an addon can offer only an address and a
+key.
+
 ## `GET /manifest`
 
 Says what the addon is. No key needed.
@@ -21,7 +37,7 @@ Says what the addon is. No key needed.
 {
   "id": "reedwing",
   "name": "Reedwing",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "contract": 1,
   "capabilities": ["match", "prepare", "stream"]
 }
@@ -91,7 +107,7 @@ Answers `{"ok": true}` while the addon is running. No key needed.
 | Status | Code | Meaning |
 | --- | --- | --- |
 | 400 | `invalid_body`, `invalid_song` | The request can't be understood |
-| 401 | `unauthorized` | The key is missing or wrong |
+| 401 | `unauthorized` | The key is missing, wrong or switched off |
 | 404 | `not_found` | No song has this id |
 | 502 | `search_failed`, `playback_failed` | A source isn't working; try again later |
-| 503 | `busy` | Too many songs are loading; wait for `Retry-After` seconds |
+| 503 | `busy` | Too many songs are loading or too many people are listening; wait for `Retry-After` seconds |
