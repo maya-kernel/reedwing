@@ -13,6 +13,8 @@ import (
 const (
 	// A music video can have a long opening. Much more than that is another recording.
 	maxLengthDifferenceMs = 2 * 60 * 1000
+	// Film songs are often cut to half their length for the video.
+	maxTimesLonger = 2
 	// An artist rarely has two songs of the same length, so that makes up for a name
 	// that only nearly fits.
 	sameLengthMs = 10 * 1000
@@ -34,7 +36,8 @@ var fillers = setOf("official", "video", "videos", "audio", "music", "song", "fu
 // versions are other recordings of a song. Those have a cover of their own, or none.
 var versions = setOf("live", "remix", "cover", "karaoke", "instrumental", "slowed", "reverb", "sped", "nightcore",
 	"lofi", "lo", "mashup", "acoustic", "unplugged", "reprise", "mix", "edit", "version", "dance", "dj", "8d",
-	"jukebox", "medley", "reaction", "concert", "session", "tribute", "bass", "boosted", "parody", "teaser", "trailer")
+	"jukebox", "medley", "reaction", "concert", "session", "tribute", "bass", "boosted", "parody", "teaser", "trailer",
+	"duet", "female", "male", "flip", "jhankar", "remake", "redux")
 
 // Description is what a song or a video is called, in a form that can be compared.
 type Description struct {
@@ -82,8 +85,13 @@ func (video Description) HasSameLength(song Description) bool {
 // Holds says whether a video is of a song: a part of its title is the song's name, an
 // artist is named, and it is the same kind of recording.
 func (video Description) Holds(song Description) bool {
-	return video.LengthDifference(song) <= maxLengthDifferenceMs && video.hasPart(song) &&
+	return video.fitsLengthOf(song) && video.hasPart(song) &&
 		slices.Equal(video.versions, song.versions) && video.CountArtists(song) > 0
+}
+
+func (video Description) fitsLengthOf(song Description) bool {
+	isCut := video.lengthMs < song.lengthMs && song.lengthMs <= maxTimesLonger*video.lengthMs
+	return isCut || video.LengthDifference(song) <= maxLengthDifferenceMs
 }
 
 // CountArtists returns how many of a song's artists a video names.
