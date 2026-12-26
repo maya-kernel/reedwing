@@ -238,6 +238,97 @@ footer {
   text-align: center;
 }
 
+/* Room for the link beside its choices. */
+@media (min-width: 900px) {
+  main {
+    width: min(1200px, 100% - 64px);
+    padding-top: 36px;
+  }
+
+  header {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: 16px;
+    align-items: center;
+    margin-bottom: 22px;
+    text-align: left;
+  }
+
+  header img {
+    grid-row: span 2;
+    width: 56px;
+    height: 56px;
+    margin: 0;
+  }
+
+  h1 {
+    align-self: end;
+    line-height: 1.2;
+  }
+
+  header p {
+    align-self: start;
+  }
+
+  header:has(p[hidden]) h1 {
+    grid-row: span 2;
+    align-self: center;
+  }
+
+  .card {
+    padding: 32px;
+  }
+
+  #create {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 32px;
+  }
+
+  #ready:has(#change:not([hidden])) {
+    grid-template-columns: 350px minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
+    column-gap: 32px;
+  }
+
+  .note {
+    align-content: start;
+  }
+
+  #change {
+    grid-row: 1 / span 3;
+    grid-column: 2;
+    padding: 0 0 0 32px;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+
+  .abilities,
+  .home,
+  .languages,
+  .toggle,
+  .problem,
+  #change > label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  #create > button,
+  #change > button {
+    grid-column: 1 / -1;
+    justify-self: end;
+    width: auto;
+    min-width: 190px;
+    height: 44px;
+  }
+}
+
+/* Room for the choices beside each other as well. */
+@media (min-width: 1100px) {
+  #change {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 28px 32px;
+  }
+}
+
 @media (pointer: coarse) {
   .options label,
   .chips label {
