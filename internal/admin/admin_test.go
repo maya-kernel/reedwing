@@ -18,6 +18,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/settings"
+	"github.com/maya-kernel/reedwing/internal/tidal"
 	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
@@ -58,6 +59,11 @@ type fixture struct {
 }
 
 func newFixture(t *testing.T) *fixture {
+	t.Helper()
+	return newFixtureWith(t, "")
+}
+
+func newFixtureWith(t *testing.T, tidalURL string) *fixture {
 	t.Helper()
 	folder := t.TempDir()
 	library, err := audio.Open(audio.Options{
@@ -100,7 +106,7 @@ func newFixture(t *testing.T) *fixture {
 	options := Options{
 		Account: account, Links: linkStore, Listeners: listeners.New(5), Library: library,
 		Settings: settingStore, Checkup: fakeCheckup{}, Updater: updater,
-		Login: login, Cookies: cookies, Checker: checker,
+		Login: login, Cookies: cookies, Checker: checker, Tidal: tidal.NewAccount(tidalURL),
 	}
 	mux := http.NewServeMux()
 	AddRoutes(mux, options)
@@ -148,6 +154,8 @@ func TestEveryCallNeedsASession(t *testing.T) {
 		"/admin/youtube/lavalink?again": http.MethodDelete,
 		"/admin/youtube/cookies":        http.MethodPut,
 		"/admin/youtube/cookies?again":  http.MethodDelete,
+		"/admin/tidal":                  http.MethodPost,
+		"/admin/tidal?again":            http.MethodDelete,
 	}
 	for name, cookie := range map[string]*http.Cookie{
 		"no cookie": nil, "a made-up cookie": {Name: cookieName, Value: "guess"}, "an empty one": {Name: cookieName},

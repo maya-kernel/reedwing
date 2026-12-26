@@ -20,6 +20,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/skips"
 	"github.com/maya-kernel/reedwing/internal/stations"
+	"github.com/maya-kernel/reedwing/internal/tidal"
 	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 	"github.com/maya-kernel/reedwing/internal/ytmusic"
@@ -79,6 +80,8 @@ func openService(environment environment) (*service, error) {
 	if err != nil {
 		return nil, err
 	}
+	tidalAccount := tidal.NewAccount(environment.tidalKeeperURL)
+	tidalSource := tidal.NewSource(tidalAccount, environment.tidalURL, youTubeMusic)
 	library, err := audio.Open(audio.Options{
 		Folder:        filepath.Join(environment.dataFolder, "audio"),
 		MaxBytes:      settingStore.Current().CacheMegabytes * bytesPerMegabyte,
@@ -87,6 +90,7 @@ func openService(environment environment) (*service, error) {
 		Small:         program.Small(),
 		File:          program.Files(),
 		SmallFile:     program.SmallFiles(),
+		Lossless:      tidalSource,
 		SoundCloud:    program.SoundCloud(),
 		QuickMaxBytes: lavalink.MaxAudioBytes,
 	})
@@ -114,14 +118,16 @@ func openService(environment environment) (*service, error) {
 		Listeners: listening,
 		Library:   library,
 		Settings:  settingStore,
-		Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best()),
+		Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best(), tidalAccount, tidalSource),
 		Updater:   updater,
 		Login:     login,
 		Cookies:   cookies,
 		Checker:   program,
+		Tidal:     tidalAccount,
 	})
 	pages.AddAssets(mux)
-	return &service{handler: mux, library: library, updater: updater, stopWork: startWork(login.Run, covers.Run)}, nil
+	stopWork := startWork(login.Run, covers.Run, tidalAccount.Run)
+	return &service{handler: mux, library: library, updater: updater, stopWork: stopWork}, nil
 }
 
 // openYouTubeAccount reads how Lavalink and yt-dlp are signed in, each in its own way.

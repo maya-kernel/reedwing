@@ -50,10 +50,10 @@ so a player that has a key should send it.
 {
   "id": "reedwing",
   "name": "Reedwing",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "contract": 1,
   "capabilities": ["match", "prepare", "stream", "search", "pages", "radio", "home"],
-  "logo": "/assets/logo.svg?v=0.3.0"
+  "logo": "/assets/logo.svg?v=0.4.0"
 }
 ```
 
@@ -123,9 +123,9 @@ Gets a song ready, usually the next one in the queue. Answers `202` at once.
 
 ## `GET /v1/stream/{id}`
 
-Sends the audio of a song, a video or an episode, as `audio/mp4` or `audio/webm`. An MP4 is
-whole, not fragmented, wherever the source offers one, because some players can't play
-fragments. `Range` requests work at any point, also while the song is still loading. The
+Sends the audio of a song, a video or an episode, as `audio/mp4`, `audio/webm` or, for keys the
+host allows lossless, `audio/flac`. An MP4 is whole, not fragmented, wherever the source offers
+one, because some players can't play fragments. `Range` requests work at any point, also while the song is still loading. The
 `ETag` changes when the same song comes from another file, so send it back as `If-Range` to
 avoid joining two files.
 

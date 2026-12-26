@@ -62,3 +62,18 @@ export function showLasting(label, message) {
   clearTimeout(timers.get(label));
   label.textContent = message;
 }
+
+// Keeps a button from being pressed twice, and says that something is happening.
+export async function whileBusy(button, action, words = "One moment…") {
+  const usualWords = button.textContent;
+  button.dataset.busy = true;
+  button.disabled = true;
+  button.textContent = words;
+  try {
+    return await action();
+  } finally {
+    button.dataset.busy = false;
+    button.disabled = false;
+    button.textContent = usualWords;
+  }
+}

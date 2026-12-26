@@ -1,5 +1,6 @@
 import { copyText, send, showBriefly, showLasting } from "/assets/api.js";
 import { abilityNames } from "/assets/names.js";
+import { listenToTidal, showTidal } from "/assets/tidal.js";
 import { listenToYouTube, showYouTube } from "/assets/youtube.js";
 
 const refreshMs = 5000;
@@ -40,6 +41,7 @@ function start() {
   element("#copy-key").addEventListener("click", () => copyNewKey("#copy-key", newKey.key, "Copy key"));
   element("#copy-setup-link").addEventListener("click", () => copyNewKey("#copy-setup-link", setupLink(), "Copy setup link"));
   listenToYouTube(change, refresh);
+  listenToTidal(change, refresh);
   settingsForm.addEventListener("change", saveSettings);
   settingsForm.addEventListener("submit", (event) => event.preventDefault());
 
@@ -149,6 +151,7 @@ function show() {
   showAbilities();
   showExceptions();
   showYouTube(state);
+  showTidal(state);
   showSettings();
 }
 
@@ -232,7 +235,7 @@ function showLinks() {
   showRows("#links", "#link-row", state.links, (link) => link.id, addLinkActions, (row, link) => {
     row.querySelector(".name").textContent = link.name;
     row.querySelector(".key-start").textContent = `${link.keyStart}…`;
-    row.querySelector(".sound").textContent = soundNames[link.choices.sound];
+    row.querySelector(".sound").textContent = soundOf(link);
     row.querySelector(".places").textContent = placeNames[link.choices.places];
     row.querySelector(".last-used").textContent = daysAgo(link.lastUsed);
     row.querySelector(".switch").checked = link.isOn;
@@ -240,6 +243,11 @@ function showLinks() {
     row.querySelector(".abilities").setAttribute("aria-label", `What ${link.name} can use`);
     row.querySelector(".danger").setAttribute("aria-label", `Remove ${link.name}`);
   });
+}
+
+function soundOf({ choices, hasLossless }) {
+  const isLossless = hasLossless && choices.sound === "best" && state.tidal.isSignedIn;
+  return isLossless ? "Lossless" : soundNames[choices.sound];
 }
 
 function addLinkActions(row, id) {
@@ -280,6 +288,11 @@ function showExceptions() {
     const wanted = isOn === isOnForAll(ability) ? others : { ...others, [ability]: isOn };
     change("PATCH", `/admin/links/${link.id}`, { exceptions: wanted });
   });
+
+  const lossless = element("#lossless input");
+  element("#lossless").hidden = !state.tidal.isPossible;
+  lossless.checked = link.hasLossless;
+  lossless.onchange = () => change("PATCH", `/admin/links/${link.id}`, { hasLossless: lossless.checked });
 }
 
 function showSwitches(place, isOn, onChange) {
@@ -372,7 +385,12 @@ async function playTestSong() {
   await refresh();
 }
 
-function testResult({ quick, prepared }) {
+function testResult({ lossless, ...others }) {
+  const tidalResults = { true: " Tidal plays too.", false: " Tidal doesn't play it." };
+  return youTubeResult(others) + (tidalResults[lossless] ?? "");
+}
+
+function youTubeResult({ quick, prepared }) {
   if (quick && prepared) return "The test song plays.";
   if (prepared) return "The test song plays, but songs take about 10 seconds to start right now.";
   if (quick) return "The test song plays, but yt-dlp doesn't work. Try an update.";

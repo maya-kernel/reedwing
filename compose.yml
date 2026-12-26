@@ -20,10 +20,16 @@ services:
       # Holds the code for signing in to YouTube.
       LAVALINK_LOG: /lavalink-log/lavalink.log
       CIPHER_URL: http://cipher:8001
+      # These two only answer while the optional container below runs.
+      TIDAL_URL: http://tidal:8000
+      TIDAL_KEEPER_URL: http://tidal:8001
       REEDWING_CACHE_MB: ${REEDWING_CACHE_MB:-2048}
     volumes:
       - data:/data
       - lavalink-log:/lavalink-log:ro
+    networks:
+      - default
+      - tidal
     depends_on:
       - lavalink
 
@@ -46,8 +52,30 @@ services:
       API_TOKEN: reedwing-internal
       OVERRIDE_SCRIPT_VARIANT: IAS
 
+  # Optional: plays songs in lossless from your own Tidal account. Read the warnings in the
+  # README first. It only runs with COMPOSE_PROFILES=tidal in the .env file.
+  tidal:
+    image: ghcr.io/binimum/hifi-api@sha256:2ad51175b5a035e4c02f7c5b438a9f294d20b60e994b168ca9fe0fe9ef551033
+    profiles: [tidal]
+    init: true
+    restart: unless-stopped
+    command: [python, /keeper/keeper.py]
+    volumes:
+      - ./tidal:/keeper:ro
+      # Holds the account's tokens. No other container can read it.
+      - tidal-account:/tokens
+    # It has no password, so only Reedwing can reach it.
+    networks:
+      - tidal
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+
+networks:
+  tidal:
+
 volumes:
   data:
+  tidal-account:
   # Only in memory. 322 is the user Lavalink runs as.
   lavalink-log:
     driver_opts:

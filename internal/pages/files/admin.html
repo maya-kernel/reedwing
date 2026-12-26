@@ -149,6 +149,17 @@
         </div>
       </section>
 
+      <section class="box" id="tidal" hidden>
+        <header>
+          <div class="account-part"><h2>Tidal account</h2> <small role="status"></small></div>
+          <div class="actions">
+            <button type="button" class="sign-in">Sign in</button>
+            <button type="button" class="danger">Sign out</button>
+          </div>
+        </header>
+        <p class="hint">Plays songs in lossless for the API keys you allow it.</p>
+      </section>
+
       <form class="box" id="settings">
         <header>
           <h2>Settings</h2>
@@ -174,6 +185,9 @@
     <h2></h2>
     <p>These switches are for this key only.</p>
     <div class="ability-list"></div>
+    <div class="ability-list" id="lossless">
+      <label class="setting"><span>Lossless from Tidal</span><input type="checkbox" class="switch" role="switch"></label>
+    </div>
     <form method="dialog" class="actions">
       <button class="main">Done</button>
     </form>
@@ -204,6 +218,33 @@
       <button type="button" class="main" id="choose-cookies">Choose cookies.txt</button>
       <input type="file" id="cookie-file" accept=".txt,text/plain" hidden>
     </form>
+  </dialog>
+
+  <dialog id="tidal-terms">
+    <h2>Before you sign in to Tidal</h2>
+    <ul>
+      <li>This is for your own personal listening, never for business. Allow it only for your own API keys.</li>
+      <li>You need your own active Tidal subscription.</li>
+      <li>Tidal doesn't allow apps like this one and can block your account.</li>
+      <li>Don't use it to copy, download or pass on music. All music belongs to its rights holders.</li>
+      <li>You are responsible for following the law where you live and Tidal's terms.</li>
+      <li>Reedwing is not made, approved or supported by Tidal.</li>
+    </ul>
+    <p class="problem" role="alert" hidden></p>
+    <form method="dialog" class="actions">
+      <button>Cancel</button>
+      <button type="button" class="main" id="accept-terms">I accept, sign in</button>
+    </form>
+  </dialog>
+
+  <dialog id="tidal-address">
+    <h2>Sign in to Tidal</h2>
+    <p>Go to <a class="tidal-page" target="_blank" rel="noreferrer"></a> and choose your account. A phone works too.</p>
+    <p class="hint" role="status">Waiting for you to sign in…</p>
+    <div class="actions">
+      <button type="button" class="danger" id="cancel-tidal">Cancel</button>
+      <a class="button main tidal-page" target="_blank" rel="noreferrer">Open page</a>
+    </div>
   </dialog>
 
   <template id="ability-switch">

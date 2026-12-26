@@ -1,5 +1,5 @@
 // The part of the admin page about the host's own YouTube account.
-import { copyText, send, showBriefly } from "/assets/api.js";
+import { copyText, send, showBriefly, whileBusy } from "/assets/api.js";
 
 const element = (selector) => document.querySelector(selector);
 const codeDialog = element("#enter-code");
@@ -121,18 +121,4 @@ function showCookieProblem(message) {
   const problem = cookieDialog.querySelector(".problem");
   problem.textContent = message;
   problem.hidden = !message;
-}
-
-async function whileBusy(button, action, words = "One moment…") {
-  const usualWords = button.textContent;
-  button.dataset.busy = true;
-  button.disabled = true;
-  button.textContent = words;
-  try {
-    return await action();
-  } finally {
-    button.dataset.busy = false;
-    button.disabled = false;
-    button.textContent = usualWords;
-  }
 }

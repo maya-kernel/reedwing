@@ -24,6 +24,9 @@ type environment struct {
 	lavalinkLog string
 	cipherURL   string
 	ytdlpPath   string
+	// tidalURL is hifi-api, and tidalKeeperURL what signs it in. Its container is optional.
+	tidalURL       string
+	tidalKeeperURL string
 }
 
 func readEnvironment() (environment, error) {
@@ -41,6 +44,8 @@ func readEnvironment() (environment, error) {
 		lavalinkLog:      variable("LAVALINK_LOG", ""),
 		cipherURL:        variable("CIPHER_URL", ""),
 		ytdlpPath:        variable("YTDLP_PATH", "yt-dlp"),
+		tidalURL:         variable("TIDAL_URL", ""),
+		tidalKeeperURL:   variable("TIDAL_KEEPER_URL", ""),
 	}, nil
 }
 

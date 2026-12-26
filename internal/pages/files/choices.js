@@ -12,11 +12,12 @@ const categoryNames = {
 const defaults = { sound: "best", places: "all", abilitiesOff: [], homeOff: [], languages: [], hideExplicit: false };
 
 // Fills a form with choices, and with what the host lets this key choose from.
-export function showChoices(form, { choices, abilities, languages }) {
+export function showChoices(form, { choices, abilities, languages, hasLossless = false }) {
   const { sound, places, abilitiesOff, homeOff, languages: chosen, hideExplicit } = { ...defaults, ...choices };
   form.elements.sound.value = sound;
   form.elements.places.value = places;
   form.elements.hideExplicit.checked = hideExplicit;
+  form.querySelector(".lossless").hidden = !hasLossless;
 
   const usable = abilities.map((ability) => [ability, abilityNames[ability]]);
   addChips(form, ".abilities", "abilities", usable, (ability) => !abilitiesOff.includes(ability));

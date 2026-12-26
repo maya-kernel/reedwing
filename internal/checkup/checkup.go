@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/maya-kernel/reedwing/internal/lavalink"
+	"github.com/maya-kernel/reedwing/internal/tidal"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
 
@@ -27,6 +28,8 @@ type Parts struct {
 type TestResult struct {
 	Quick    bool `json:"quick"`
 	Prepared bool `json:"prepared"`
+	// Lossless is left out when nobody is signed in to Tidal.
+	Lossless *bool `json:"lossless,omitempty"`
 }
 
 // Checkup asks the helpers how they are.
@@ -34,11 +37,15 @@ type Checkup struct {
 	lavalink  *lavalink.Client
 	cipherURL string
 	prepared  ytdlp.AudioSource
+	account   *tidal.Account
+	lossless  *tidal.Source
 }
 
 // New makes a checkup. An empty cipherURL means there is no cipher to look at.
-func New(lavalink *lavalink.Client, cipherURL string, prepared ytdlp.AudioSource) *Checkup {
-	return &Checkup{lavalink: lavalink, cipherURL: cipherURL, prepared: prepared}
+func New(
+	lavalink *lavalink.Client, cipherURL string, prepared ytdlp.AudioSource, account *tidal.Account, lossless *tidal.Source,
+) *Checkup {
+	return &Checkup{lavalink: lavalink, cipherURL: cipherURL, prepared: prepared, account: account, lossless: lossless}
 }
 
 // Parts looks whether the helpers answer.
@@ -54,18 +61,27 @@ func (checkup *Checkup) Parts(ctx context.Context) Parts {
 	return parts
 }
 
-// PlayTestSong tries both ways to play a song.
+// PlayTestSong tries every way to play a song.
 func (checkup *Checkup) PlayTestSong(ctx context.Context) TestResult {
-	var quickErr, preparedErr error
+	var quickErr, preparedErr, losslessErr error
+	hasLossless := checkup.account.State().IsSignedIn
 	var tests sync.WaitGroup
 	tests.Go(func() { quickErr = ytdlp.PlayTestSong(ctx, checkup.lavalink) })
 	tests.Go(func() { preparedErr = ytdlp.PlayTestSong(ctx, checkup.prepared) })
+	if hasLossless {
+		tests.Go(func() { losslessErr = checkup.lossless.PlayTestSong(ctx) })
+	}
 	tests.Wait()
 
-	if quickErr != nil || preparedErr != nil {
-		slog.Warn("the test song had problems", "lavalink", quickErr, "yt-dlp", preparedErr)
+	if quickErr != nil || preparedErr != nil || losslessErr != nil {
+		slog.Warn("the test song had problems", "lavalink", quickErr, "yt-dlp", preparedErr, "Tidal", losslessErr)
 	}
-	return TestResult{Quick: quickErr == nil, Prepared: preparedErr == nil}
+	result := TestResult{Quick: quickErr == nil, Prepared: preparedErr == nil}
+	if hasLossless {
+		isWorking := losslessErr == nil
+		result.Lossless = &isWorking
+	}
+	return result
 }
 
 func pingCipher(ctx context.Context, address string) error {

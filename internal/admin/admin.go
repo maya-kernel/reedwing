@@ -23,6 +23,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/song"
 	"github.com/maya-kernel/reedwing/internal/throttle"
+	"github.com/maya-kernel/reedwing/internal/tidal"
 	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
@@ -57,6 +58,7 @@ type Options struct {
 	Login     *youtube.Login
 	Cookies   *youtube.Cookies
 	Checker   AccountChecker
+	Tidal     *tidal.Account
 }
 
 type admin struct {
@@ -97,6 +99,8 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("DELETE /admin/youtube/lavalink", admin.requireSession(admin.endLogin))
 	handle("PUT /admin/youtube/cookies", admin.requireSession(admin.saveCookies))
 	handle("DELETE /admin/youtube/cookies", admin.requireSession(admin.removeCookies))
+	handle("POST /admin/tidal", admin.requireSession(admin.signInToTidal))
+	handle("DELETE /admin/tidal", admin.requireSession(admin.signOutOfTidal))
 }
 
 func (admin *admin) requireSession(next http.HandlerFunc) http.HandlerFunc {
@@ -181,20 +185,22 @@ type linkRow struct {
 	LastUsed string       `json:"lastUsed"`
 	IsOn     bool         `json:"isOn"`
 	// Exceptions are this key's own switches.
-	Exceptions ability.Exceptions `json:"exceptions"`
+	Exceptions  ability.Exceptions `json:"exceptions"`
+	HasLossless bool               `json:"hasLossless"`
 }
 
 func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 	rows := []linkRow{}
 	for _, link := range admin.options.Links.All() {
 		rows = append(rows, linkRow{
-			ID:         link.ID,
-			Name:       link.Name,
-			KeyStart:   link.KeyStart,
-			Choices:    link.Choices,
-			LastUsed:   link.LastUsed,
-			IsOn:       !link.IsOff,
-			Exceptions: link.Exceptions,
+			ID:          link.ID,
+			Name:        link.Name,
+			KeyStart:    link.KeyStart,
+			Choices:     link.Choices,
+			LastUsed:    link.LastUsed,
+			IsOn:        !link.IsOff,
+			Exceptions:  link.Exceptions,
+			HasLossless: link.HasLossless,
 		})
 	}
 
@@ -208,6 +214,7 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"abilities": ability.All(),
 		"login":     admin.options.Login.State(),
 		"cookies":   admin.options.Cookies.State(),
+		"tidal":     admin.options.Tidal.State(),
 	})
 }
 
@@ -224,8 +231,9 @@ func (admin *admin) createLink(writer http.ResponseWriter, _ *http.Request) {
 // changeLink takes one change at a time.
 func (admin *admin) changeLink(writer http.ResponseWriter, request *http.Request) {
 	var wanted struct {
-		IsOn       *bool               `json:"isOn"`
-		Exceptions *ability.Exceptions `json:"exceptions"`
+		IsOn        *bool               `json:"isOn"`
+		Exceptions  *ability.Exceptions `json:"exceptions"`
+		HasLossless *bool               `json:"hasLossless"`
 	}
 	if !reply.Read(writer, request, &wanted) {
 		return
@@ -237,6 +245,8 @@ func (admin *admin) changeLink(writer http.ResponseWriter, request *http.Request
 		writeOutcome(writer, admin.switchLink(linkID, *wanted.IsOn))
 	case wanted.Exceptions != nil:
 		writeOutcome(writer, admin.options.Links.SetExceptions(linkID, *wanted.Exceptions))
+	case wanted.HasLossless != nil:
+		writeOutcome(writer, admin.options.Links.AllowLossless(linkID, *wanted.HasLossless))
 	default:
 		reply.Error(writer, http.StatusBadRequest, "invalid_body", "Say what to change.")
 	}
