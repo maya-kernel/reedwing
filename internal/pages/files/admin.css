@@ -364,8 +364,14 @@ dialog p {
   color: var(--ink-soft);
 }
 
+dialog p a {
+  color: var(--ink);
+  font-weight: 600;
+}
+
 dialog .actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 10px;
   margin-top: 22px;

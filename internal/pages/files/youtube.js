@@ -76,7 +76,8 @@ function showCode(code) {
     return;
   }
   element("#code-text").textContent = code.text;
-  element("#code-page").href = code.address;
+  for (const link of document.querySelectorAll(".code-page")) link.href = code.address;
+  element("#enter-code p .code-page").textContent = code.address.replace(/^https:\/\/(www\.)?/, "");
   if (!codeDialog.open) codeDialog.showModal();
 }
 
