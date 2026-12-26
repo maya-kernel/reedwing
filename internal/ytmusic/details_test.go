@@ -45,3 +45,17 @@ func TestDaysWithoutAYearAreInThePast(t *testing.T) {
 		}
 	}
 }
+
+func TestAServiceIsNobodysName(t *testing.T) {
+	for _, service := range []string{"YouTube Music", "YouTube Charts", "YouTube"} {
+		var found details
+		found.read(node{map[string]any{"runs": []any{
+			map[string]any{"text": "Playlist"}, map[string]any{"text": " • "},
+			map[string]any{"text": service}, map[string]any{"text": " • "},
+			map[string]any{"text": "100 songs"},
+		}}})
+		if len(found.artists) != 0 || found.songCount != 100 {
+			t.Errorf("%s: got %+v", service, found)
+		}
+	}
+}

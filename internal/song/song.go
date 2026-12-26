@@ -27,7 +27,6 @@ type Candidate struct {
 	Title      string `json:"title"`
 	Artist     string `json:"artist"`
 	DurationMs int64  `json:"durationMs"`
-	Source     string `json:"source"`
 }
 
 // Validate reports why a query can't be searched for, or nil.

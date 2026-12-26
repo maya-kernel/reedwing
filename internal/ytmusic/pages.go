@@ -230,7 +230,7 @@ func readHeader(answer node) header {
 	}
 	read.read(part.at("straplineTextOne"))
 	owner := part.at("facepile", "avatarStackViewModel", "text", "content").string()
-	if len(read.artists) == 0 && owner != "" {
+	if len(read.artists) == 0 && owner != "" && !serviceNames[owner] {
 		read.artists = []string{owner}
 	}
 	read.read(part.at("subtitle"))

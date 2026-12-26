@@ -33,6 +33,11 @@ var otherKinds = map[string]bool{
 	"Podcast": true, "Profile": true, "Chart": true, "Mix": true,
 }
 
+// serviceNames own the playlists YouTube makes itself. They are nobody's name.
+var serviceNames = map[string]bool{
+	"YouTube": true, "YouTube Music": true, "YouTube Charts": true, "YT Music": true,
+}
+
 // details is what the small texts beside a title say, as in "Album • Artist • 2015".
 type details struct {
 	kind        string
@@ -132,7 +137,7 @@ func (found *details) readFact(words string) bool {
 func (found *details) readNames(group []run) {
 	for _, part := range group {
 		words := strings.Trim(part.text, ", ")
-		if words == "" || words == "&" || words == "and" {
+		if words == "" || words == "&" || words == "and" || serviceNames[words] {
 			continue
 		}
 		if found.artistID == "" && IsArtistID(part.browseID) && len(found.artists) == 0 {

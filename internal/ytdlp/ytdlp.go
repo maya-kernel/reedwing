@@ -91,7 +91,6 @@ func (program *Program) Search(ctx context.Context, text string) ([]song.Candida
 			Title:      entry.Title,
 			Artist:     entry.Channel,
 			DurationMs: int64(entry.Duration * 1000),
-			Source:     "youtube",
 		})
 	})
 	return candidates, err

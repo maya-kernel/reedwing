@@ -108,8 +108,7 @@ The answer holds up to five candidates, the most likely first:
       "id": "yt-abcdefghijk",
       "title": "Example Song",
       "artist": "Example Artist",
-      "durationMs": 214000,
-      "source": "youtube"
+      "durationMs": 214000
     }
   ]
 }

@@ -44,7 +44,6 @@ func (cloud SoundCloud) Search(ctx context.Context, text string) ([]song.Candida
 			Title:      entry.Title,
 			Artist:     entry.Uploader,
 			DurationMs: int64(entry.Duration * 1000),
-			Source:     "soundcloud",
 		})
 	})
 	return candidates, err

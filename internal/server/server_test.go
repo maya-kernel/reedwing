@@ -29,7 +29,7 @@ var songBytes = append([]byte("\x00\x00\x00\x18ftypmp42"), bytes.Repeat([]byte("
 type fakeFinder struct{}
 
 func (fakeFinder) Find(context.Context, song.Query, song.Places) ([]song.Candidate, error) {
-	return []song.Candidate{{ID: knownID, Title: "Song", Artist: "Singer", DurationMs: 1000, Source: "youtube"}}, nil
+	return []song.Candidate{{ID: knownID, Title: "Song", Artist: "Singer", DurationMs: 1000}}, nil
 }
 
 type fakeSource struct{ err error }

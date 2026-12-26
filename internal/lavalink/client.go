@@ -145,7 +145,6 @@ func candidatesFrom(data json.RawMessage) ([]song.Candidate, error) {
 			Title:      track.Info.Title,
 			Artist:     track.Info.Author,
 			DurationMs: track.Info.Length,
-			Source:     "youtube",
 		})
 	}
 	return candidates, nil
