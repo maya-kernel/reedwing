@@ -87,6 +87,23 @@ func TestSigningIn(t *testing.T) {
 	}
 }
 
+func TestARestartWhileSomeoneEntersTheCode(t *testing.T) {
+	login, lavalink := newLogin(t)
+	if err := login.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenLogin(lavalink, login.path, login.logPath)
+	if err != nil || reopened.State().Code == nil {
+		t.Fatalf("the code is lost, %v", err)
+	}
+
+	lavalink.inUse = "token"
+	reopened.look(t.Context())
+	if state := reopened.State(); !state.IsSignedIn || state.Code != nil {
+		t.Fatalf("after entering the code: %+v", state)
+	}
+}
+
 func TestLavalinkGetsItsAccountBack(t *testing.T) {
 	login, lavalink := newLogin(t)
 	if err := login.keep("token"); err != nil {
@@ -145,7 +162,7 @@ func TestAnOldCodeGoesAway(t *testing.T) {
 	if err := login.Start(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	login.codeEnds = time.Now().Add(-time.Second)
+	login.saved.CodeEnds = time.Now().Add(-time.Second)
 	login.look(t.Context())
 	if login.State().Code != nil {
 		t.Fatal("the code is still there")

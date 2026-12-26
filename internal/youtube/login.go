@@ -68,8 +68,12 @@ type LoginState struct {
 	Code *Code `json:"code,omitempty"`
 }
 
+// savedLogin is what a restart must not lose.
 type savedLogin struct {
 	Token string `json:"token"`
+	// Code is there while someone may still enter it, until CodeEnds.
+	Code     *Code     `json:"code,omitempty"`
+	CodeEnds time.Time `json:"codeEnds,omitzero"`
 }
 
 // Login signs Lavalink in to YouTube and keeps it signed in. The token never leaves
@@ -89,8 +93,6 @@ type Login struct {
 	saved     savedLogin
 	isRefused bool
 	checkedAt time.Time
-	code      *Code
-	codeEnds  time.Time
 }
 
 // OpenLogin reads the file, which is missing until someone has signed in.
@@ -107,7 +109,7 @@ func (login *Login) State() LoginState {
 		IsPossible: login.logPath != "",
 		IsSignedIn: login.saved.Token != "",
 		IsRefused:  login.isRefused,
-		Code:       login.code,
+		Code:       login.saved.Code,
 	}
 }
 
@@ -127,9 +129,9 @@ func (login *Login) Start(ctx context.Context) error {
 		return err
 	}
 
-	login.mutex.Lock()
-	defer login.mutex.Unlock()
-	login.code, login.codeEnds = &code, time.Now().Add(codeLasts)
+	if err := login.wait(code); err != nil {
+		return err
+	}
 	select {
 	case login.hasStarted <- struct{}{}:
 	default:
@@ -193,10 +195,10 @@ func (login *Login) look(ctx context.Context) {
 func (login *Login) isWaiting() bool {
 	login.mutex.Lock()
 	defer login.mutex.Unlock()
-	if login.code != nil && time.Now().After(login.codeEnds) {
-		login.code = nil
+	if login.saved.Code != nil && time.Now().After(login.saved.CodeEnds) {
+		login.saved.Code = nil
 	}
-	return login.code != nil
+	return login.saved.Code != nil
 }
 
 func (login *Login) finish(token string) {
@@ -232,13 +234,18 @@ func (login *Login) apply(ctx context.Context) {
 
 // keep saves a token that works, or none.
 func (login *Login) keep(token string) error {
-	saved := savedLogin{Token: token}
-	err := jsonfile.Write(login.path, saved)
-
 	login.mutex.Lock()
 	defer login.mutex.Unlock()
-	login.saved, login.isRefused, login.checkedAt, login.code = saved, false, time.Now(), nil
-	return err
+	login.saved, login.isRefused, login.checkedAt = savedLogin{Token: token}, false, time.Now()
+	return jsonfile.Write(login.path, login.saved)
+}
+
+// wait saves the code until someone has entered it.
+func (login *Login) wait(code Code) error {
+	login.mutex.Lock()
+	defer login.mutex.Unlock()
+	login.saved.Code, login.saved.CodeEnds = &code, time.Now().Add(codeLasts)
+	return jsonfile.Write(login.path, login.saved)
 }
 
 func (login *Login) waitForCode(ctx context.Context, old Code) (Code, error) {
