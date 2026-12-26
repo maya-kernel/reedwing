@@ -4,7 +4,8 @@ main {
   padding: 26px 0 34px;
 }
 
-button {
+button,
+.button {
   height: 34px;
   padding: 0 13px;
   border-radius: 8px;
@@ -247,10 +248,36 @@ td.key-start {
   width: min(320px, 55%);
 }
 
-.setting span:has(input) {
+.setting span:has(input, button) {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+#youtube .hint {
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink-quiet);
+  font-size: 13px;
+}
+
+.account-part {
+  font-weight: 600;
+}
+
+.account-part small {
+  margin-left: 10px;
+  color: var(--ink-quiet);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.account-part small.good {
+  color: var(--good);
+}
+
+.account-part small.warning {
+  color: var(--warning);
 }
 
 #settings-note {
@@ -280,6 +307,35 @@ dialog h2 {
   margin-bottom: 8px;
   font-size: 18px;
   overflow-wrap: anywhere;
+}
+
+dialog ol {
+  display: grid;
+  gap: 8px;
+  padding-left: 20px;
+  color: var(--ink-soft);
+}
+
+dialog .hint {
+  font-size: 13px;
+}
+
+dialog .problem {
+  margin-top: 14px;
+  color: var(--danger);
+}
+
+#code-text {
+  display: block;
+  margin: 16px 0 12px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--fill);
+  font-size: 22px;
+  font-weight: 600;
+  text-align: center;
+  user-select: all;
 }
 
 .ability-list {
@@ -322,6 +378,11 @@ dialog .actions {
 }
 
 @media (max-width: 560px) {
+  .account-part small {
+    display: block;
+    margin-left: 0;
+  }
+
   .figures {
     grid-template-columns: 1fr;
   }

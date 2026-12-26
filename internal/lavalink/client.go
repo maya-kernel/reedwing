@@ -9,6 +9,8 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
+	"unicode"
 
 	"github.com/maya-kernel/reedwing/internal/song"
 )
@@ -56,7 +58,7 @@ type searchTrack struct {
 
 // Search returns the songs found, best first. Finding none is not an error.
 func (client *Client) Search(ctx context.Context, catalogue Catalogue, text string) ([]song.Candidate, error) {
-	identifier := url.QueryEscape(string(catalogue) + ":" + text)
+	identifier := url.QueryEscape(string(catalogue) + ":" + onOneLine(text))
 	response, err := client.get(ctx, "/v4/loadtracks?identifier="+identifier)
 	if err != nil {
 		return nil, err
@@ -76,6 +78,17 @@ func (client *Client) Search(ctx context.Context, catalogue Catalogue, text stri
 	default:
 		return nil, fmt.Errorf("lavalink answered the search with %q", reply.LoadType)
 	}
+}
+
+// onOneLine keeps a search from adding lines of its own to Lavalink's log, which is
+// where the code for signing in is read.
+func onOneLine(text string) string {
+	return strings.Map(func(letter rune) rune {
+		if unicode.IsControl(letter) {
+			return ' '
+		}
+		return letter
+	}, text)
 }
 
 // Ping reports why Lavalink can't be used, or nil when it answers.

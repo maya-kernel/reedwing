@@ -128,6 +128,27 @@
         <div id="abilities"></div>
       </section>
 
+      <section class="box" id="youtube">
+        <header>
+          <h2>YouTube account</h2>
+        </header>
+        <p class="hint">For songs that only play when you're signed in. YouTube can block accounts used this way, so don't use your main one.</p>
+        <div class="setting" id="login">
+          <span class="account-part">Lavalink <small role="status"></small></span>
+          <span>
+            <button type="button" class="sign-in">Sign in</button>
+            <button type="button" class="danger">Sign out</button>
+          </span>
+        </div>
+        <div class="setting" id="cookies">
+          <span class="account-part">yt-dlp <small role="status"></small></span>
+          <span>
+            <button type="button" class="sign-in">Add cookies</button>
+            <button type="button" class="danger">Remove</button>
+          </span>
+        </div>
+      </section>
+
       <form class="box" id="settings">
         <header>
           <h2>Settings</h2>
@@ -155,6 +176,33 @@
     <div class="ability-list"></div>
     <form method="dialog" class="actions">
       <button class="main">Done</button>
+    </form>
+  </dialog>
+
+  <dialog id="enter-code">
+    <h2>Sign in to YouTube</h2>
+    <p>Open Google's page, enter this code and choose an account.</p>
+    <output class="code" id="code-text"></output>
+    <p class="hint" role="status">Waiting for you to sign in…</p>
+    <div class="actions">
+      <button type="button" class="danger" id="cancel-code">Cancel</button>
+      <button type="button" id="copy-code"><span aria-live="polite">Copy code</span></button>
+      <a class="button main" id="code-page" target="_blank" rel="noreferrer">Open page</a>
+    </div>
+  </dialog>
+
+  <dialog id="add-cookies">
+    <h2>Add YouTube cookies</h2>
+    <ol>
+      <li>Open a private browser window and sign in at youtube.com.</li>
+      <li>In the same tab, go to youtube.com/robots.txt.</li>
+      <li>Save the cookies as cookies.txt with a browser extension, then close the window.</li>
+    </ol>
+    <p class="problem" role="alert" hidden></p>
+    <form method="dialog" class="actions">
+      <button>Cancel</button>
+      <button type="button" class="main" id="choose-cookies">Choose cookies.txt</button>
+      <input type="file" id="cookie-file" accept=".txt,text/plain" hidden>
     </form>
   </dialog>
 

@@ -33,6 +33,8 @@ const (
 // Program runs yt-dlp. An update can replace the copy it runs at any time.
 type Program struct {
 	current atomic.Pointer[installation]
+	// account is nil when there can't be one.
+	account Account
 }
 
 // installation is one copy of yt-dlp.
@@ -42,6 +44,8 @@ type installation struct {
 	// folder holds a copy added by an update. It is empty for the one Reedwing
 	// came with.
 	folder string
+	// cookiePath is only set for a run that uses the account.
+	cookiePath string
 }
 
 // New uses the yt-dlp at path, or the one on the PATH when it is a bare name.
@@ -117,7 +121,9 @@ func search[Entry any](ctx context.Context, program *Program, place, text string
 // OpenAudio starts fetching a video's audio. yt-dlp waits by itself when YouTube
 // asks it to, so the first bytes can take several seconds.
 func (audio Audio) OpenAudio(ctx context.Context, videoID string) (io.ReadCloser, int64, error) {
-	return audio.program.current.Load().openAudio(ctx, videoID, audio.formats)
+	return audio.program.open(func(installed *installation) (io.ReadCloser, int64, error) {
+		return installed.openAudio(ctx, videoID, audio.formats)
+	})
 }
 
 func (installation *installation) openAudio(ctx context.Context, videoID, formats string) (io.ReadCloser, int64, error) {
@@ -143,7 +149,11 @@ func (installation *installation) run(ctx context.Context, arguments ...string) 
 }
 
 func (installation *installation) start(ctx context.Context, arguments ...string) *exec.Cmd {
-	line := append(append([]string{}, installation.command...), arguments...)
+	line := append([]string{}, installation.command...)
+	if installation.cookiePath != "" {
+		line = append(line, "--cookies", installation.cookiePath)
+	}
+	line = append(line, arguments...)
 	command := exec.CommandContext(ctx, line[0], line[1:]...)
 	if installation.folder != "" {
 		command.Env = append(os.Environ(), "PYTHONPATH="+installation.folder)

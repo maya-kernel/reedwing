@@ -17,10 +17,13 @@ services:
       LAVALINK_URL: http://lavalink:2333
       # Not a secret: Lavalink has no port open outside these containers.
       LAVALINK_PASSWORD: reedwing-internal
+      # Holds the code for signing in to YouTube.
+      LAVALINK_LOG: /lavalink-log/lavalink.log
       CIPHER_URL: http://cipher:8001
       REEDWING_CACHE_MB: ${REEDWING_CACHE_MB:-2048}
     volumes:
       - data:/data
+      - lavalink-log:/lavalink-log:ro
     depends_on:
       - lavalink
 
@@ -31,6 +34,7 @@ services:
       _JAVA_OPTIONS: -Xmx512m
     volumes:
       - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
+      - lavalink-log:/opt/Lavalink/log
     depends_on:
       - cipher
 
@@ -44,3 +48,9 @@ services:
 
 volumes:
   data:
+  # Only in memory. 322 is the user Lavalink runs as.
+  lavalink-log:
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=4m,uid=322,mode=755

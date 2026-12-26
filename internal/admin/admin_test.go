@@ -18,6 +18,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/settings"
+	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
 
@@ -48,10 +49,12 @@ func (silentSource) OpenAudio(context.Context, string) (io.ReadCloser, int64, er
 }
 
 type fixture struct {
-	options Options
-	handler http.Handler
-	updater *fakeUpdater
-	cookie  *http.Cookie
+	options  Options
+	handler  http.Handler
+	updater  *fakeUpdater
+	lavalink *fakeLavalink
+	checker  *fakeChecker
+	cookie   *http.Cookie
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -81,14 +84,27 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 
+	logPath := filepath.Join(folder, "lavalink.log")
+	lavalink := &fakeLavalink{logPath: logPath}
+	login, err := youtube.OpenLogin(lavalink, filepath.Join(folder, "youtube.json"), logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookies, err := youtube.OpenCookies(filepath.Join(folder, "youtube-cookies.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	updater := &fakeUpdater{}
+	checker := &fakeChecker{}
 	options := Options{
 		Account: account, Links: linkStore, Listeners: listeners.New(5), Library: library,
 		Settings: settingStore, Checkup: fakeCheckup{}, Updater: updater,
+		Login: login, Cookies: cookies, Checker: checker,
 	}
 	mux := http.NewServeMux()
 	AddRoutes(mux, options)
-	return &fixture{options: options, handler: mux, updater: updater}
+	return &fixture{options: options, handler: mux, updater: updater, lavalink: lavalink, checker: checker}
 }
 
 func (fixture *fixture) send(method, address, body string, headers map[string]string) *httptest.ResponseRecorder {
@@ -121,13 +137,17 @@ func (fixture *fixture) signIn(t *testing.T) {
 
 func TestEveryCallNeedsASession(t *testing.T) {
 	calls := map[string]string{
-		"/admin/state":           http.MethodGet,
-		"/admin/links/any":       http.MethodDelete,
-		"/admin/links":           http.MethodPost,
-		"/admin/settings":        http.MethodPut,
-		"/admin/test-song":       http.MethodPost,
-		"/admin/update":          http.MethodPost,
-		"/admin/links/any?again": http.MethodPatch,
+		"/admin/state":                  http.MethodGet,
+		"/admin/links/any":              http.MethodDelete,
+		"/admin/links":                  http.MethodPost,
+		"/admin/settings":               http.MethodPut,
+		"/admin/test-song":              http.MethodPost,
+		"/admin/update":                 http.MethodPost,
+		"/admin/links/any?again":        http.MethodPatch,
+		"/admin/youtube/lavalink":       http.MethodPost,
+		"/admin/youtube/lavalink?again": http.MethodDelete,
+		"/admin/youtube/cookies":        http.MethodPut,
+		"/admin/youtube/cookies?again":  http.MethodDelete,
 	}
 	for name, cookie := range map[string]*http.Cookie{
 		"no cookie": nil, "a made-up cookie": {Name: cookieName, Value: "guess"}, "an empty one": {Name: cookieName},

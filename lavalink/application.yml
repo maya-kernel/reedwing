@@ -33,3 +33,19 @@ plugins:
 logging:
   level:
     root: INFO
+  request:
+    # A request can hold the sign-in for YouTube.
+    includePayload: false
+  file:
+    # Reedwing reads the code for signing in from here.
+    name: /opt/Lavalink/log/lavalink.log
+  logback:
+    rollingpolicy:
+      max-file-size: 1MB
+      max-history: 1
+      total-size-cap: 1MB
+  pattern:
+    # The plugin writes the sign-in for YouTube to the log. It starts with 1// and is
+    # left out here, because whoever has it can use the account.
+    console: "%d{yyyy-MM-dd HH:mm:ss} %5p %-40.40logger{39} : %replace(%m){'1//[^ )\"]+','(hidden)'}%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} %5p %-40.40logger{39} : %replace(%m){'1//[^ )\"]+','(hidden)'}%n"

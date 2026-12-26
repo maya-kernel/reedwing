@@ -20,8 +20,10 @@ type environment struct {
 	cacheMegabytes   int64
 	lavalinkURL      string
 	lavalinkPassword string
-	cipherURL        string
-	ytdlpPath        string
+	// lavalinkLog is empty when Reedwing can't read it.
+	lavalinkLog string
+	cipherURL   string
+	ytdlpPath   string
 }
 
 func readEnvironment() (environment, error) {
@@ -36,6 +38,7 @@ func readEnvironment() (environment, error) {
 		cacheMegabytes:   megabytes,
 		lavalinkURL:      strings.TrimRight(variable("LAVALINK_URL", "http://127.0.0.1:2333"), "/"),
 		lavalinkPassword: variable("LAVALINK_PASSWORD", ""),
+		lavalinkLog:      variable("LAVALINK_LOG", ""),
 		cipherURL:        variable("CIPHER_URL", ""),
 		ytdlpPath:        variable("YTDLP_PATH", "yt-dlp"),
 	}, nil

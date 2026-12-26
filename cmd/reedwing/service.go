@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"net/http"
 	"path/filepath"
+	"sync"
 
 	"github.com/maya-kernel/reedwing/internal/admin"
 	"github.com/maya-kernel/reedwing/internal/audio"
@@ -17,6 +19,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/skips"
 	"github.com/maya-kernel/reedwing/internal/stations"
+	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 	"github.com/maya-kernel/reedwing/internal/ytmusic"
 )
@@ -31,6 +34,8 @@ type service struct {
 	handler http.Handler
 	library *audio.Library
 	updater *ytdlp.Updater
+
+	stopLogin func()
 }
 
 func openService(environment environment) (*service, error) {
@@ -55,12 +60,18 @@ func openService(environment environment) (*service, error) {
 		return nil, err
 	}
 
+	catalogues := lavalink.New(environment.lavalinkURL, environment.lavalinkPassword)
+	login, cookies, err := openYouTubeAccount(environment, catalogues)
+	if err != nil {
+		return nil, err
+	}
+
 	program := ytdlp.New(environment.ytdlpPath)
+	program.UseAccount(cookies)
 	updater, err := ytdlp.NewUpdater(program, filepath.Join(environment.dataFolder, "yt-dlp"))
 	if err != nil {
 		return nil, err
 	}
-	catalogues := lavalink.New(environment.lavalinkURL, environment.lavalinkPassword)
 	library, err := audio.Open(audio.Options{
 		Folder:        filepath.Join(environment.dataFolder, "audio"),
 		MaxBytes:      settingStore.Current().CacheMegabytes * bytesPerMegabyte,
@@ -98,13 +109,41 @@ func openService(environment environment) (*service, error) {
 		Settings:  settingStore,
 		Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best()),
 		Updater:   updater,
+		Login:     login,
+		Cookies:   cookies,
+		Checker:   program,
 	})
 	pages.AddAssets(mux)
-	return &service{handler: mux, library: library, updater: updater}, nil
+	return &service{handler: mux, library: library, updater: updater, stopLogin: keepSignedIn(login)}, nil
+}
+
+// openYouTubeAccount reads how Lavalink and yt-dlp are signed in, each in its own way.
+func openYouTubeAccount(environment environment, catalogues *lavalink.Client) (*youtube.Login, *youtube.Cookies, error) {
+	login, err := youtube.OpenLogin(catalogues, filepath.Join(environment.dataFolder, "youtube.json"), environment.lavalinkLog)
+	if err != nil {
+		return nil, nil, err
+	}
+	cookies, err := youtube.OpenCookies(filepath.Join(environment.dataFolder, "youtube-cookies.json"))
+	if err != nil {
+		return nil, nil, err
+	}
+	return login, cookies, nil
+}
+
+// keepSignedIn returns what stops it again.
+func keepSignedIn(login *youtube.Login) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	var running sync.WaitGroup
+	running.Go(func() { login.Run(ctx) })
+	return func() {
+		cancel()
+		running.Wait()
+	}
 }
 
 // Close stops what is still loading.
 func (service *service) Close() {
+	service.stopLogin()
 	service.updater.Close()
 	service.library.Close()
 }

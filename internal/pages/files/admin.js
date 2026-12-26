@@ -1,5 +1,6 @@
 import { copyText, send, showBriefly, showLasting } from "/assets/api.js";
 import { abilityNames } from "/assets/names.js";
+import { listenToYouTube, showYouTube } from "/assets/youtube.js";
 
 const refreshMs = 5000;
 const dayMs = 24 * 60 * 60 * 1000;
@@ -38,6 +39,7 @@ function start() {
   element("#hide-key").addEventListener("click", hideKey);
   element("#copy-key").addEventListener("click", () => copyNewKey("#copy-key", newKey.key, "Copy key"));
   element("#copy-setup-link").addEventListener("click", () => copyNewKey("#copy-setup-link", setupLink(), "Copy setup link"));
+  listenToYouTube(change, refresh);
   settingsForm.addEventListener("change", saveSettings);
   settingsForm.addEventListener("submit", (event) => event.preventDefault());
 
@@ -146,6 +148,7 @@ function show() {
   showLinks();
   showAbilities();
   showExceptions();
+  showYouTube(state);
   showSettings();
 }
 

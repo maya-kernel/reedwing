@@ -23,6 +23,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/song"
 	"github.com/maya-kernel/reedwing/internal/throttle"
+	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
 
@@ -53,6 +54,9 @@ type Options struct {
 	Settings  *settings.Store
 	Checkup   Checkup
 	Updater   Updater
+	Login     *youtube.Login
+	Cookies   *youtube.Cookies
+	Checker   AccountChecker
 }
 
 type admin struct {
@@ -89,6 +93,10 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("PUT /admin/settings", admin.requireSession(admin.saveSettings))
 	handle("POST /admin/test-song", admin.requireSession(admin.playTestSong))
 	handle("POST /admin/update", admin.requireSession(admin.update))
+	handle("POST /admin/youtube/lavalink", admin.requireSession(admin.startLogin))
+	handle("DELETE /admin/youtube/lavalink", admin.requireSession(admin.endLogin))
+	handle("PUT /admin/youtube/cookies", admin.requireSession(admin.saveCookies))
+	handle("DELETE /admin/youtube/cookies", admin.requireSession(admin.removeCookies))
 }
 
 func (admin *admin) requireSession(next http.HandlerFunc) http.HandlerFunc {
@@ -198,6 +206,8 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"settings":  admin.options.Settings.Current(),
 		"links":     rows,
 		"abilities": ability.All(),
+		"login":     admin.options.Login.State(),
+		"cookies":   admin.options.Cookies.State(),
 	})
 }
 
@@ -296,6 +306,9 @@ func writeOutcome(writer http.ResponseWriter, err error) {
 		reply.Error(writer, http.StatusBadRequest, "invalid_listeners", "Use a number from 1 to 100.")
 	case errors.Is(err, ability.ErrUnknown):
 		reply.Error(writer, http.StatusBadRequest, "invalid_ability", "Reedwing can't do this.")
+	case errors.Is(err, youtube.ErrNoAccount):
+		reply.Error(writer, http.StatusBadRequest, "no_youtube_account",
+			"There is no YouTube sign-in in this file. Sign in at youtube.com, then export the cookies again.")
 	case errors.Is(err, settings.ErrCache):
 		reply.Error(writer, http.StatusBadRequest, "invalid_cache", "Use a size from 0.1 to 1000 GB.")
 	default:

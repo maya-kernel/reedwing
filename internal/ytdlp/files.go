@@ -42,7 +42,9 @@ func (program *Program) SmallFiles() Files {
 
 // OpenAudio fetches a video's audio.
 func (files Files) OpenAudio(ctx context.Context, videoID string) (io.ReadCloser, int64, error) {
-	return files.program.current.Load().openWhole(ctx, videoAddress+videoID, files.formats)
+	return files.program.open(func(installed *installation) (io.ReadCloser, int64, error) {
+		return installed.openWhole(ctx, videoAddress+videoID, files.formats)
+	})
 }
 
 // openWhole puts a song together that arrives in fragments, which not every player can
