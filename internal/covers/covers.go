@@ -14,6 +14,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/jsonfile"
 	"github.com/maya-kernel/reedwing/internal/kept"
 	"github.com/maya-kernel/reedwing/internal/music"
+	"github.com/maya-kernel/reedwing/internal/videos"
 	"github.com/maya-kernel/reedwing/internal/ytmusic"
 )
 
@@ -184,7 +185,7 @@ func (covers *Covers) albumCover(ctx context.Context, video music.Song, country 
 		}
 		defer func() { <-covers.searches }()
 
-		found, err := covers.source.Search(ctx, searchText(video), ytmusic.Songs, country)
+		found, err := covers.source.Search(ctx, videos.SearchText(video), ytmusic.Songs, country)
 		if errors.Is(err, ytmusic.ErrRefused) {
 			covers.allowance.pause(time.Now())
 		}

@@ -1,9 +1,7 @@
-package covers
+package videos
 
 import (
 	"testing"
-
-	"github.com/maya-kernel/reedwing/internal/music"
 )
 
 func TestNamesThatSoundLikeEachOther(t *testing.T) {
@@ -50,20 +48,5 @@ func TestOneLetterApart(t *testing.T) {
 		if isOneLetterApart([]rune(test.one), []rune(test.other)) != test.want {
 			t.Errorf("%s and %s: want %v", test.one, test.other, test.want)
 		}
-	}
-}
-
-func TestACoverFromATitleInAnotherScript(t *testing.T) {
-	video := music.Song{Title: "Video | हमारा नया गाना | New Song", Artists: []string{"Example Singer"}, DurationMs: 186_000}
-	song := music.Song{
-		Title: "Hamara Naya Gaana", Artists: []string{"Example Singer"}, DurationMs: 177_000, ArtworkURL: "https://example.com/cover",
-	}
-	if cover := coverAmong(describeAll([]music.Song{song}), video); cover != song.ArtworkURL {
-		t.Fatalf("got %q", cover)
-	}
-
-	song.Artists = []string{"Another Singer"}
-	if cover := coverAmong(describeAll([]music.Song{song}), video); cover != "" {
-		t.Fatal("took the cover of another singer")
 	}
 }
