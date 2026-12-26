@@ -141,22 +141,24 @@ func (fixture *fixture) signIn(t *testing.T) {
 	fixture.cookie = cookies[0]
 }
 
+// calls are all that need a session. A query tells two methods of one address apart.
+var calls = map[string]string{
+	"/admin/state":                  http.MethodGet,
+	"/admin/links/any":              http.MethodDelete,
+	"/admin/links":                  http.MethodPost,
+	"/admin/settings":               http.MethodPut,
+	"/admin/test-song":              http.MethodPost,
+	"/admin/update":                 http.MethodPost,
+	"/admin/links/any?again":        http.MethodPatch,
+	"/admin/youtube/lavalink":       http.MethodPost,
+	"/admin/youtube/lavalink?again": http.MethodDelete,
+	"/admin/youtube/cookies":        http.MethodPut,
+	"/admin/youtube/cookies?again":  http.MethodDelete,
+	"/admin/tidal":                  http.MethodPost,
+	"/admin/tidal?again":            http.MethodDelete,
+}
+
 func TestEveryCallNeedsASession(t *testing.T) {
-	calls := map[string]string{
-		"/admin/state":                  http.MethodGet,
-		"/admin/links/any":              http.MethodDelete,
-		"/admin/links":                  http.MethodPost,
-		"/admin/settings":               http.MethodPut,
-		"/admin/test-song":              http.MethodPost,
-		"/admin/update":                 http.MethodPost,
-		"/admin/links/any?again":        http.MethodPatch,
-		"/admin/youtube/lavalink":       http.MethodPost,
-		"/admin/youtube/lavalink?again": http.MethodDelete,
-		"/admin/youtube/cookies":        http.MethodPut,
-		"/admin/youtube/cookies?again":  http.MethodDelete,
-		"/admin/tidal":                  http.MethodPost,
-		"/admin/tidal?again":            http.MethodDelete,
-	}
 	for name, cookie := range map[string]*http.Cookie{
 		"no cookie": nil, "a made-up cookie": {Name: cookieName, Value: "guess"}, "an empty one": {Name: cookieName},
 	} {
@@ -202,8 +204,9 @@ func TestOnlyADirectAddressCreatesTheAccount(t *testing.T) {
 		"localhost:26800":   http.StatusNoContent,
 		"[::1]:26800":       http.StatusNoContent,
 		"192.168.1.20":      http.StatusNoContent,
-		"example.org:26800": http.StatusForbidden,
-		"localhost.example": http.StatusForbidden,
+		"living-room-pc":    http.StatusForbidden,
+		"example.org:26800": http.StatusNotFound,
+		"localhost.example": http.StatusNotFound,
 	} {
 		reply := newFixture(t).send(http.MethodPost, "/admin/account", rightDetails, map[string]string{"Host": host})
 		if reply.Code != want {
@@ -375,16 +378,6 @@ func TestSettingsApplyAtOnce(t *testing.T) {
 	}
 	if reply := fixture.send(http.MethodPut, "/admin/settings", `{"maxListeners":0}`, nil); reply.Code != http.StatusBadRequest {
 		t.Fatalf("no listeners answered %d", reply.Code)
-	}
-}
-
-func TestTheSessionStaysOnHTTPSWhenAProxyUsesIt(t *testing.T) {
-	for scheme, want := range map[string]bool{"": false, "http": false, "https": true} {
-		reply := newFixture(t).send(http.MethodPost, "/admin/account", rightDetails, map[string]string{"X-Forwarded-Proto": scheme})
-		cookies := reply.Result().Cookies()
-		if len(cookies) != 1 || cookies[0].Secure != want {
-			t.Errorf("%q gave %v", scheme, cookies)
-		}
 	}
 }
 

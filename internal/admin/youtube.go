@@ -37,7 +37,7 @@ func (admin *admin) endLogin(writer http.ResponseWriter, request *http.Request) 
 func (admin *admin) saveCookies(writer http.ResponseWriter, request *http.Request) {
 	if !isPrivateConnection(request) {
 		reply.Error(writer, http.StatusForbidden, "not_private",
-			"Cookies are as secret as a password. Open this page at localhost or over HTTPS to add them.")
+			"Cookies are as secret as a password. Open this page at localhost to add them.")
 		return
 	}
 	var given struct {
@@ -64,9 +64,6 @@ func (admin *admin) removeCookies(writer http.ResponseWriter, _ *http.Request) {
 
 // isPrivateConnection says whether nobody on the way can read a request.
 func isPrivateConnection(request *http.Request) bool {
-	if request.Header.Get("X-Forwarded-Proto") == "https" {
-		return true
-	}
 	host := request.Host
 	if name, _, err := net.SplitHostPort(host); err == nil {
 		host = name

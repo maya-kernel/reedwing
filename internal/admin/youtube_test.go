@@ -92,10 +92,9 @@ func TestCookiesOnlyArriveInPrivate(t *testing.T) {
 		headers map[string]string
 		want    int
 	}{
-		"this computer":       {map[string]string{"Host": "localhost:26800"}, http.StatusNoContent},
-		"HTTPS":               {map[string]string{"Host": "music.example.com", "X-Forwarded-Proto": "https"}, http.StatusNoContent},
-		"the home network":    {map[string]string{"Host": "192.168.1.20:26800"}, http.StatusForbidden},
-		"a website over HTTP": {map[string]string{"Host": "music.example.com"}, http.StatusForbidden},
+		"this computer":    {map[string]string{"Host": "localhost:26800"}, http.StatusNoContent},
+		"the home network": {map[string]string{"Host": "192.168.1.20:26800"}, http.StatusForbidden},
+		"a domain":         {map[string]string{"Host": "music.example.com", "X-Forwarded-Proto": "https"}, http.StatusNotFound},
 	} {
 		fixture := newFixture(t)
 		fixture.signIn(t)

@@ -1,5 +1,5 @@
-// Package admin is the page for the person who runs Reedwing. Everyone who can open the
-// public page can open this one too, so all its calls need the account.
+// Package admin is the page for the person who runs Reedwing. It only answers at home. Other
+// people there can open it too, so all its calls need the account.
 package admin
 
 import (
@@ -18,6 +18,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/checkup"
 	"github.com/maya-kernel/reedwing/internal/links"
 	"github.com/maya-kernel/reedwing/internal/listeners"
+	"github.com/maya-kernel/reedwing/internal/outside"
 	"github.com/maya-kernel/reedwing/internal/pages"
 	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/settings"
@@ -81,10 +82,10 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	// Refuses changes that another website asks the browser to make.
 	protection := http.NewCrossOriginProtection()
 	handle := func(pattern string, handler http.HandlerFunc) {
-		mux.Handle(pattern, protection.Handler(handler))
+		mux.Handle(pattern, protection.Handler(onlyAtHome(handler)))
 	}
 
-	handle("GET /{$}", pages.Admin)
+	mux.HandleFunc("GET /{$}", showPage)
 	handle("POST /admin/account", admin.createAccount)
 	handle("POST /admin/session", admin.signIn)
 	handle("DELETE /admin/session", admin.signOut)
@@ -101,6 +102,26 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("DELETE /admin/youtube/cookies", admin.requireSession(admin.removeCookies))
 	handle("POST /admin/tidal", admin.requireSession(admin.signInToTidal))
 	handle("DELETE /admin/tidal", admin.requireSession(admin.signOutOfTidal))
+}
+
+// showPage opens the page for making links to visitors from outside.
+func showPage(writer http.ResponseWriter, request *http.Request) {
+	if !outside.IsFromHome(request) {
+		http.Redirect(writer, request, "/configure", http.StatusFound)
+		return
+	}
+	pages.Admin(writer, request)
+}
+
+// onlyAtHome answers visitors from outside as if there was nothing.
+func onlyAtHome(next http.HandlerFunc) http.HandlerFunc {
+	return func(writer http.ResponseWriter, request *http.Request) {
+		if !outside.IsFromHome(request) {
+			reply.Error(writer, http.StatusNotFound, "not_found", "There is nothing here.")
+			return
+		}
+		next(writer, request)
+	}
 }
 
 func (admin *admin) requireSession(next http.HandlerFunc) http.HandlerFunc {

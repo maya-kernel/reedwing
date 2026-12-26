@@ -33,7 +33,7 @@ func (sessions *sessions) start(writer http.ResponseWriter, request *http.Reques
 		}
 	}
 	sessions.endings[session] = time.Now().Add(sessionLifetime)
-	setCookie(writer, request, session, int(sessionLifetime.Seconds()))
+	setCookie(writer, session, int(sessionLifetime.Seconds()))
 }
 
 func (sessions *sessions) isSignedIn(request *http.Request) bool {
@@ -53,18 +53,16 @@ func (sessions *sessions) end(writer http.ResponseWriter, request *http.Request)
 		delete(sessions.endings, cookie.Value)
 		sessions.mutex.Unlock()
 	}
-	setCookie(writer, request, "", -1)
+	setCookie(writer, "", -1)
 }
 
-func setCookie(writer http.ResponseWriter, request *http.Request, value string, maxAge int) {
+func setCookie(writer http.ResponseWriter, value string, maxAge int) {
 	http.SetCookie(writer, &http.Cookie{
 		Name:     cookieName,
 		Value:    value,
 		Path:     "/",
 		MaxAge:   maxAge,
 		HttpOnly: true,
-		// Reedwing itself only speaks plain HTTP. A reverse proxy says when it used HTTPS.
-		Secure:   request.Header.Get("X-Forwarded-Proto") == "https",
 		SameSite: http.SameSiteStrictMode,
 	})
 }

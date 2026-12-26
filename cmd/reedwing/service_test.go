@@ -11,6 +11,7 @@ import (
 func openTestService(t *testing.T) *service {
 	t.Helper()
 	service, err := openService(environment{
+		address:        "127.0.0.1:26800",
 		publicAddress:  "http://127.0.0.1:26800",
 		dataFolder:     t.TempDir(),
 		cacheMegabytes: 1,
@@ -26,7 +27,9 @@ func openTestService(t *testing.T) *service {
 
 func (service *service) get(address string) *httptest.ResponseRecorder {
 	recorder := httptest.NewRecorder()
-	service.handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, address, nil))
+	request := httptest.NewRequest(http.MethodGet, address, nil)
+	request.Host = "127.0.0.1:26800"
+	service.handler.ServeHTTP(recorder, request)
 	return recorder
 }
 
