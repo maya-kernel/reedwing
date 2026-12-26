@@ -3,17 +3,13 @@ package song
 
 import (
 	"errors"
-	"regexp"
 	"strings"
 )
 
 const (
 	maxTextLength = 300
 	maxArtists    = 10
-	idPrefix      = "yt-"
 )
-
-var videoIDPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{11}$`)
 
 // Query describes the song a player is looking for.
 type Query struct {
@@ -59,16 +55,4 @@ func (query Query) SearchText() string {
 	words := append([]string{}, query.Artists...)
 	words = append(words, query.Title)
 	return strings.Join(strings.Fields(strings.Join(words, " ")), " ")
-}
-
-// IDFromVideo makes a candidate id from a YouTube video id.
-func IDFromVideo(videoID string) string {
-	return idPrefix + videoID
-}
-
-// VideoFromID returns the YouTube video id inside a candidate id. Ids come back
-// from clients, so anything that isn't exactly a video id is refused.
-func VideoFromID(id string) (string, bool) {
-	videoID, hasPrefix := strings.CutPrefix(id, idPrefix)
-	return videoID, hasPrefix && videoIDPattern.MatchString(videoID)
 }
