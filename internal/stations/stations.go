@@ -1,0 +1,221 @@
+// Package stations finds live radio stations on Radio Browser, a public directory, and
+// passes on what they send.
+package stations
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/maya-kernel/reedwing/internal/kept"
+	"github.com/maya-kernel/reedwing/internal/music"
+)
+
+const (
+	defaultAddress = "https://all.api.radio-browser.info"
+	userAgent      = "music-addon"
+
+	idPrefix  = "st-"
+	maxFound  = 60
+	maxTags   = 3
+	listsLast = time.Hour
+
+	answerTimeout  = 10 * time.Second
+	maxAnswers     = 200
+	maxAnswerBytes = 8 << 20
+)
+
+// ErrNotFound means there is no such station.
+var ErrNotFound = errors.New("there is no such station")
+
+var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$`)
+
+// Every player can play these as one endless file.
+var playableCodecs = map[string]bool{"MP3": true, "AAC": true, "AAC+": true}
+
+// Client is safe for concurrent use.
+type Client struct {
+	address string
+	http    *http.Client
+	// radio only connects to public addresses.
+	radio *http.Client
+	lists *kept.Answers[[]music.Station]
+}
+
+// New makes a client.
+func New() *Client {
+	return newClient(defaultAddress, publicOnly())
+}
+
+func newClient(address string, radio *http.Client) *Client {
+	return &Client{
+		address: address,
+		http:    &http.Client{Timeout: answerTimeout},
+		radio:   radio,
+		lists:   kept.New[[]music.Station](listsLast, answerTimeout, maxAnswers),
+	}
+}
+
+type entry struct {
+	UUID        string `json:"stationuuid"`
+	Name        string `json:"name"`
+	URL         string `json:"url_resolved"`
+	Codec       string `json:"codec"`
+	IsHLS       int    `json:"hls"`
+	Favicon     string `json:"favicon"`
+	CountryCode string `json:"countrycode"`
+	Tags        string `json:"tags"`
+}
+
+// Find returns stations with a name like text, or a country's most popular ones when
+// there is no text. The most popular come first.
+func (client *Client) Find(ctx context.Context, text, country string) ([]music.Station, error) {
+	text = strings.ToLower(strings.TrimSpace(text))
+	return client.lists.Get(ctx, text+"\n"+country, func(ctx context.Context) ([]music.Station, error) {
+		wishes := url.Values{
+			"order":      {"clickcount"},
+			"reverse":    {"true"},
+			"hidebroken": {"true"},
+			// Some are left out below.
+			"limit": {strconv.Itoa(2 * maxFound)},
+		}
+		if text != "" {
+			wishes.Set("name", text)
+		} else if country != "" {
+			wishes.Set("countrycode", country)
+		}
+
+		var entries []entry
+		if err := client.ask(ctx, "/json/stations/search?"+wishes.Encode(), &entries); err != nil {
+			return nil, err
+		}
+		return stationsFrom(entries), nil
+	})
+}
+
+func stationsFrom(entries []entry) []music.Station {
+	stations := []music.Station{}
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		name := strings.TrimSpace(entry.Name)
+		if name == "" || seen[entry.URL] || entry.IsHLS != 0 || !playableCodecs[entry.Codec] || !uuidPattern.MatchString(entry.UUID) {
+			continue
+		}
+		seen[entry.URL] = true
+		stations = append(stations, music.Station{
+			ID:         idPrefix + entry.UUID,
+			Name:       name,
+			Country:    entry.CountryCode,
+			Tags:       firstTags(entry.Tags),
+			ArtworkURL: pictureFrom(entry.Favicon),
+		})
+		if len(stations) == maxFound {
+			break
+		}
+	}
+	return stations
+}
+
+func firstTags(list string) []string {
+	var tags []string
+	for tag := range strings.SplitSeq(list, ",") {
+		if tag = strings.TrimSpace(tag); tag != "" && len(tags) < maxTags {
+			tags = append(tags, tag)
+		}
+	}
+	return tags
+}
+
+func pictureFrom(address string) string {
+	if strings.HasPrefix(address, "https://") {
+		return address
+	}
+	return ""
+}
+
+// UUIDFromID returns what Radio Browser calls a station. Ids come back from clients, so
+// anything that isn't exactly one is refused.
+func UUIDFromID(id string) (string, bool) {
+	uuid, hasPrefix := strings.CutPrefix(id, idPrefix)
+	return uuid, hasPrefix && uuidPattern.MatchString(uuid)
+}
+
+// Broadcast is what a station is sending. It has no end.
+type Broadcast struct {
+	io.ReadCloser
+	ContentType string
+}
+
+// Open starts listening to a station. Radio Browser counts it, which is how it knows
+// what is popular.
+func (client *Client) Open(ctx context.Context, uuid string) (Broadcast, error) {
+	var station struct {
+		URL string `json:"url"`
+	}
+	if err := client.ask(ctx, "/json/url/"+uuid, &station); err != nil {
+		return Broadcast{}, err
+	}
+	if station.URL == "" {
+		return Broadcast{}, ErrNotFound
+	}
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, station.URL, nil)
+	if err != nil {
+		return Broadcast{}, err
+	}
+	request.Header.Set("User-Agent", userAgent)
+	response, err := client.radio.Do(request)
+	if err != nil {
+		return Broadcast{}, err
+	}
+	contentType, isAudio := audioType(response.Header.Get("Content-Type"))
+	if response.StatusCode != http.StatusOK || !isAudio {
+		response.Body.Close()
+		return Broadcast{}, fmt.Errorf("the station answered %d with %q", response.StatusCode, response.Header.Get("Content-Type"))
+	}
+	return Broadcast{ReadCloser: response.Body, ContentType: contentType}, nil
+}
+
+// audioType tidies the many names stations use for two formats.
+func audioType(contentType string) (string, bool) {
+	name, _, _ := strings.Cut(strings.ToLower(contentType), ";")
+	switch strings.TrimSpace(name) {
+	case "audio/mpeg", "audio/mp3", "audio/x-mpeg":
+		return "audio/mpeg", true
+	case "audio/aac", "audio/aacp", "audio/x-aac":
+		return "audio/aac", true
+	}
+	return "", false
+}
+
+func (client *Client) ask(ctx context.Context, path string, answer any) error {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, client.address+path, nil)
+	if err != nil {
+		return err
+	}
+	request.Header.Set("User-Agent", userAgent)
+	response, err := client.http.Do(request)
+	if err != nil {
+		return err
+	}
+	defer response.Body.Close()
+
+	if response.StatusCode == http.StatusNotFound {
+		return ErrNotFound
+	}
+	if response.StatusCode != http.StatusOK {
+		return fmt.Errorf("Radio Browser answered %d", response.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(response.Body, maxAnswerBytes)).Decode(answer); err != nil {
+		return fmt.Errorf("read Radio Browser's answer: %w", err)
+	}
+	return nil
+}
