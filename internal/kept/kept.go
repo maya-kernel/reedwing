@@ -17,6 +17,9 @@ type Answers[Value any] struct {
 	timeout  time.Duration
 	limit    int
 
+	briefLifetime time.Duration
+	isIncomplete  func(Value) bool
+
 	mutex   sync.Mutex
 	entries map[string]*entry[Value]
 }
@@ -46,6 +49,21 @@ func New[Value any](lifetime, timeout time.Duration, limit int) *Answers[Value] 
 	}
 }
 
+// KeepBriefly makes answers for which isIncomplete is true last only for lifetime. Call it
+// before anything is asked.
+func (answers *Answers[Value]) KeepBriefly(lifetime time.Duration, isIncomplete func(Value) bool) *Answers[Value] {
+	answers.briefLifetime, answers.isIncomplete = lifetime, isIncomplete
+	return answers
+}
+
+func (answers *Answers[Value]) isFresh(kept *entry[Value]) bool {
+	lifetime := answers.lifetime
+	if answers.isIncomplete != nil && answers.isIncomplete(kept.value) {
+		lifetime = answers.briefLifetime
+	}
+	return kept.hasValue && time.Since(kept.keptAt) < lifetime
+}
+
 // Get returns the kept answer, or asks. When asking fails it returns the old answer if
 // there is one. Several who want the same answer at once share one question, which goes
 // on for the others when one of them leaves.
@@ -57,7 +75,7 @@ func (answers *Answers[Value]) Get(ctx context.Context, key string, ask func(con
 		answers.entries[key] = current
 		answers.makeRoom(key)
 	}
-	if current.hasValue && time.Since(current.keptAt) < answers.lifetime {
+	if answers.isFresh(current) {
 		answers.mutex.Unlock()
 		return current.value, nil
 	}

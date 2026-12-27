@@ -21,6 +21,8 @@ const (
 	searchesLast = time.Hour
 	chartsLast   = 3 * time.Hour
 	pagesLast    = 12 * time.Hour
+	// Something that should be there was missing.
+	incompleteLasts = 15 * time.Minute
 
 	answerTimeout = 20 * time.Second
 	importTimeout = 90 * time.Second
@@ -73,7 +75,7 @@ func New(source *ytmusic.Client, covers *covers.Covers, listed *listed.Songs) *C
 		radios:      kept.New[[]music.Song](searchesLast, answerTimeout, manyAnswers),
 		charts:      kept.New[ytmusic.Charts](chartsLast, answerTimeout, someAnswers),
 		releases:    kept.New[[]music.Album](chartsLast, answerTimeout, someAnswers),
-		moods:       kept.New[ytmusic.Moods](pagesLast, answerTimeout, someAnswers),
+		moods:       kept.New[ytmusic.Moods](pagesLast, answerTimeout, someAnswers).KeepBriefly(incompleteLasts, lacksDecades),
 		moodPages:   kept.New[ytmusic.MoodPage](pagesLast, answerTimeout, someAnswers),
 		lyrics:      kept.New[Lyrics](pagesLast, answerTimeout, manyAnswers),
 		podcasts:    kept.New[music.PodcastPage](searchesLast, answerTimeout, someAnswers),
@@ -134,6 +136,11 @@ func (catalogue *Catalogue) Moods(ctx context.Context, country, language string)
 	return catalogue.moods.Get(ctx, join(country, language), func(ctx context.Context) (ytmusic.Moods, error) {
 		return catalogue.source.Moods(ctx, country, language)
 	})
+}
+
+// lacksDecades is true when YouTube left them out, which it does now and then.
+func lacksDecades(moods ytmusic.Moods) bool {
+	return len(moods.Decades) == 0
 }
 
 // Mood returns the playlists behind a tile.

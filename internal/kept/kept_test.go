@@ -32,6 +32,28 @@ func TestAnAnswerIsKeptUntilItIsOld(t *testing.T) {
 	})
 }
 
+func TestAnIncompleteAnswerIsAskedAgainSoon(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		isEmpty := func(value string) bool { return value == "" }
+		answers := New[string](12*time.Hour, time.Minute, 10).KeepBriefly(15*time.Minute, isEmpty)
+		next := ""
+		ask := func(context.Context) (string, error) { return next, nil }
+
+		answers.Get(t.Context(), "key", ask)
+		next = "whole"
+		if value, _ := answers.Get(t.Context(), "key", ask); value != "" {
+			t.Errorf("asked again at once: got %q", value)
+		}
+		time.Sleep(16 * time.Minute)
+		answers.Get(t.Context(), "key", ask)
+		next = "newer"
+		time.Sleep(11 * time.Hour)
+		if value, _ := answers.Get(t.Context(), "key", ask); value != "whole" {
+			t.Errorf("got %q", value)
+		}
+	})
+}
+
 func TestAFailureKeepsTheOldAnswer(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		answers := New[string](time.Hour, time.Minute, 10)
