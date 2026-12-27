@@ -19,6 +19,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/listeners"
 	"github.com/maya-kernel/reedwing/internal/outside"
 	"github.com/maya-kernel/reedwing/internal/pages"
+	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/server"
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/skips"
@@ -145,7 +146,7 @@ func openService(environment environment) (*service, error) {
 	mux.HandleFunc(outside.CheckPattern, access.AnswerCheck)
 	pages.AddAssets(mux)
 	stopWork := startWork(login.Run, covers.Run, listedSongs.Run, tidalAccount.Run, access.Run)
-	return &service{handler: mux, library: library, updater: updater, stopWork: stopWork}, nil
+	return &service{handler: reply.LimitReading(mux), library: library, updater: updater, stopWork: stopWork}, nil
 }
 
 // openYouTubeAccount reads how Lavalink and yt-dlp are signed in, each in its own way.

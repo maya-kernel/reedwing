@@ -19,7 +19,10 @@ import (
 const (
 	version           = "0.5.2"
 	readHeaderTimeout = 10 * time.Second
-	shutdownTimeout   = 5 * time.Second
+	// Longer than proxies keep an unused connection, so they never pick one that just closed.
+	idleTimeout     = 3 * time.Minute
+	maxHeaderBytes  = 32 << 10
+	shutdownTimeout = 5 * time.Second
 )
 
 func main() {
@@ -76,6 +79,8 @@ func serve(environment environment) error {
 		Addr:              environment.address,
 		Handler:           service.handler,
 		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 	}
 	stopped, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
