@@ -15,6 +15,7 @@ var (
 )
 
 const (
+	editorsPrefix        = "RDCLAK5uy_"
 	albumPrefix          = "MPRE"
 	artistPrefix         = "UC"
 	playlistBrowsePrefix = "VL"
@@ -29,6 +30,11 @@ func IsAlbumID(id string) bool { return albumIDPattern.MatchString(id) }
 
 // IsPlaylistID says whether id looks like a playlist's.
 func IsPlaylistID(id string) bool { return playlistIDPattern.MatchString(id) }
+
+// IsEditorsPlaylistID says whether id looks like one of YouTube Music's own playlists.
+func IsEditorsPlaylistID(id string) bool {
+	return IsPlaylistID(id) && strings.HasPrefix(id, editorsPrefix)
+}
 
 // IsPodcastID says whether id looks like a show's.
 func IsPodcastID(id string) bool { return podcastIDPattern.MatchString(id) }

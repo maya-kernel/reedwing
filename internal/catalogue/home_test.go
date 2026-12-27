@@ -31,6 +31,10 @@ func savedMusic(t *testing.T, areReleasesBroken bool) *Catalogue {
 			return
 		case strings.Contains(string(question), "FEmusic_new_releases"):
 			name = "new_releases"
+		case strings.Contains(string(question), "FEmusic_moods_and_genres_category"):
+			name = "genre"
+		case strings.Contains(string(question), "FEmusic_moods_and_genres"):
+			name = "moods"
 		case strings.Contains(string(question), "hindi hits"):
 			name = "search_mixed"
 		}
@@ -62,12 +66,20 @@ func everything(music.Category) bool { return true }
 func TestHomeHoldsWhatIsWanted(t *testing.T) {
 	catalogue := savedMusic(t, false)
 	rows, err := catalogue.Home(t.Context(), HomeWishes{Country: "IN", Languages: []string{"hi"}, IsWanted: everything})
-	want := []string{"top-songs", "popular-artists", "countries", "new-releases", "language-hi"}
+	want := []string{
+		"top-songs", "popular-artists", "genre-charts", "countries",
+		"new-songs", "new-releases", "biggest-hits", "language-hi",
+	}
 	if err != nil || !slices.Equal(rowIDs(rows), want) {
 		t.Fatalf("got %v, %v", rowIDs(rows), err)
 	}
-	if len(rows[0].Songs) == 0 || rows[0].Country != "IN" || len(rows[1].Artists) == 0 || len(rows[2].Countries) == 0 {
-		t.Errorf("a row is empty: %+v", rows)
+	if rows[0].Country != "IN" {
+		t.Errorf("the top songs are those of %q", rows[0].Country)
+	}
+	for _, row := range rows {
+		if len(row.Songs)+len(row.Albums)+len(row.Artists)+len(row.Playlists)+len(row.Countries) == 0 {
+			t.Errorf("%s is empty", row.ID)
+		}
 	}
 
 	rows, err = catalogue.Home(t.Context(), HomeWishes{Country: "IN", IsWanted: func(category music.Category) bool {
@@ -81,8 +93,37 @@ func TestHomeHoldsWhatIsWanted(t *testing.T) {
 func TestOneBrokenRowDoesNotEmptyHome(t *testing.T) {
 	catalogue := savedMusic(t, true)
 	rows, err := catalogue.Home(t.Context(), HomeWishes{Country: "IN", IsWanted: everything})
-	if err != nil || !slices.Equal(rowIDs(rows), []string{"top-songs", "popular-artists", "countries"}) {
+	want := []string{"top-songs", "popular-artists", "genre-charts", "countries", "biggest-hits"}
+	if err != nil || !slices.Equal(rowIDs(rows), want) {
 		t.Errorf("got %v, %v", rowIDs(rows), err)
+	}
+}
+
+func TestHitsAreTheEditorsOnly(t *testing.T) {
+	rows, err := savedMusic(t, false).hitsRow(t.Context(), "IN")
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("got %+v, %v", rows, err)
+	}
+	var titles []string
+	for _, playlist := range rows[0].Playlists {
+		titles = append(titles, playlist.Title)
+	}
+	if want := []string{"Bollywood Hitlist", "Bollywood Dance Hitlist"}; !slices.Equal(titles, want) {
+		t.Errorf("got %q", titles)
+	}
+}
+
+func TestGenresAreFoundByTheirName(t *testing.T) {
+	tiles := []ytmusic.Mood{{ID: "a", Title: "Dance & electronic"}, {ID: "b", Title: "Hip-hop"}, {ID: "c", Title: "Pop"}}
+	named := tilesNamed(tiles, []string{"Hip Hop", "Jazz", "Dance & Electronic"})
+	if len(named) != 2 || named[0].ID != "b" || named[1].ID != "a" {
+		t.Errorf("got %+v", named)
+	}
+}
+
+func TestListsTakeTurns(t *testing.T) {
+	if got := inTurns([][]int{{1, 4, 6}, {}, {2}, {3, 5}}); !slices.Equal(got, []int{1, 2, 3, 4, 5, 6}) {
+		t.Errorf("got %v", got)
 	}
 }
 

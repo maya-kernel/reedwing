@@ -207,15 +207,40 @@ func TestChartsKnowTheirCountry(t *testing.T) {
 	if !strings.HasPrefix(charts.SongLists[0].Title, "Trending") || len(charts.Artists) != 4 {
 		t.Errorf("got %+v", charts)
 	}
+	var genres []string
+	for _, list := range charts.GenreLists {
+		genres = append(genres, list.Title)
+	}
+	if want := []string{"Tamil", "Telugu", "Bhojpuri", "Hindi"}; !slices.Equal(genres, want) {
+		t.Errorf("got the genres %q", genres)
+	}
 	if charts, _ := client.Charts(t.Context(), "NP"); charts.Country != "" {
 		t.Errorf("a country without charts got those of %q", charts.Country)
 	}
 }
 
+func TestChartsAreNamedAfterTheirGenre(t *testing.T) {
+	for title, want := range map[string]string{
+		"Top Weekly Videos Tamil":                               "Tamil",
+		"Top 50 Country & Americana Music Videos United States": "Country & Americana",
+		"Top 50 Hard Rock & Metal Music Videos United States":   "Hard Rock & Metal",
+		"Something they thought of later":                       "Something they thought of later",
+	} {
+		if named := namedAfterGenres([]music.Playlist{{Title: title}}); named[0].Title != want {
+			t.Errorf("%q became %q", title, named[0].Title)
+		}
+	}
+}
+
 func TestNewReleases(t *testing.T) {
-	albums, err := openSaved(t, asSaved).NewReleases(t.Context(), "IN")
+	releases, err := openSaved(t, asSaved).NewReleases(t.Context(), "IN")
+	albums := releases.Albums
 	if err != nil || len(albums) == 0 || albums[0].ArtworkURL == "" || len(albums[0].Artists) == 0 {
 		t.Errorf("got %+v, %v", albums, err)
+	}
+	// Not the mix before it, which is made for whoever asks.
+	if !IsEditorsPlaylistID(releases.SongListID) {
+		t.Errorf("the new songs are in %q", releases.SongListID)
 	}
 }
 

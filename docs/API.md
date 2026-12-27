@@ -227,9 +227,12 @@ only once when several addons have it. A row without one is shown with its `titl
 | Category | Holds |
 | --- | --- |
 | `top-songs` | What people listen to most now |
+| `new-songs` | Songs that just came out |
 | `new-releases` | New albums and singles |
+| `biggest-hits` | Playlists of hits |
 | `popular-artists` | Artists people listen to most now |
 | `popular-albums` | Albums people listen to most now |
+| `genre-charts` | Playlists of what people listen to most in one genre or language each, named after it |
 | `countries` | Codes of countries that have lists of their own, to ask for with `country` |
 | `language` | Music in the `language` given |
 

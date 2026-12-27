@@ -12,8 +12,8 @@ import (
 
 const (
 	maxHomeEntries = 50
-	// Languages have a row each, made from YouTube Music's own playlists.
-	maxLanguageLists = 20
+	// Rows of playlists are shorter.
+	maxHomePlaylists = 20
 )
 
 // HomeWishes says what Home should hold.
@@ -32,10 +32,19 @@ func (catalogue *Catalogue) Home(ctx context.Context, wishes HomeWishes) ([]musi
 	makers := []rowMaker{func(ctx context.Context) ([]music.Row, error) {
 		return catalogue.chartRows(ctx, wishes)
 	}}
-	if wishes.IsWanted(music.NewReleases) {
-		makers = append(makers, func(ctx context.Context) ([]music.Row, error) {
-			return catalogue.newReleaseRow(ctx, wishes.Country)
-		})
+	for _, part := range []struct {
+		category music.Category
+		makeRow  func(ctx context.Context, country string) ([]music.Row, error)
+	}{
+		{music.NewSongs, catalogue.newSongsRow},
+		{music.NewReleases, catalogue.newReleaseRow},
+		{music.BiggestHits, catalogue.hitsRow},
+	} {
+		if wishes.IsWanted(part.category) {
+			makers = append(makers, func(ctx context.Context) ([]music.Row, error) {
+				return part.makeRow(ctx, wishes.Country)
+			})
+		}
 	}
 	for _, language := range wishes.Languages {
 		makers = append(makers, func(ctx context.Context) ([]music.Row, error) {
@@ -64,9 +73,7 @@ func (catalogue *Catalogue) Home(ctx context.Context, wishes HomeWishes) ([]musi
 }
 
 func (catalogue *Catalogue) chartRows(ctx context.Context, wishes HomeWishes) ([]music.Row, error) {
-	charts, err := catalogue.charts.Get(ctx, wishes.Country, func(ctx context.Context) (ytmusic.Charts, error) {
-		return catalogue.source.Charts(ctx, wishes.Country)
-	})
+	charts, err := catalogue.popularIn(ctx, wishes.Country)
 	if err != nil {
 		return nil, err
 	}
@@ -89,23 +96,54 @@ func (catalogue *Catalogue) chartRows(ctx context.Context, wishes HomeWishes) ([
 			Artists: firstOf(charts.Artists, maxHomeEntries),
 		})
 	}
+	if wishes.IsWanted(music.GenreCharts) && len(charts.GenreLists) > 0 {
+		rows = append(rows, music.Row{
+			Category: music.GenreCharts, Title: "Top charts", Country: charts.Country,
+			Playlists: firstOf(charts.GenreLists, maxHomePlaylists),
+		})
+	}
 	if wishes.IsWanted(music.Countries) && len(charts.Countries) > 0 {
 		rows = append(rows, music.Row{Category: music.Countries, Title: "Around the world", Countries: charts.Countries})
 	}
 	return withIDs(rows), nil
 }
 
-func (catalogue *Catalogue) newReleaseRow(ctx context.Context, country string) ([]music.Row, error) {
-	albums, err := catalogue.releases.Get(ctx, country, func(ctx context.Context) ([]music.Album, error) {
-		return catalogue.source.NewReleases(ctx, country)
+func (catalogue *Catalogue) popularIn(ctx context.Context, country string) (ytmusic.Charts, error) {
+	return catalogue.charts.Get(ctx, country, func(ctx context.Context) (ytmusic.Charts, error) {
+		return catalogue.source.Charts(ctx, country)
 	})
-	if err != nil {
+}
+
+func (catalogue *Catalogue) newSongsRow(ctx context.Context, country string) ([]music.Row, error) {
+	releases, err := catalogue.releasedIn(ctx, country)
+	if err != nil || releases.SongListID == "" {
+		return nil, err
+	}
+	list, err := catalogue.Playlist(ctx, releases.SongListID, country)
+	if err != nil || len(list.Songs) == 0 {
+		return nil, err
+	}
+	return withIDs([]music.Row{{
+		Category: music.NewSongs, Title: "New songs", Country: country,
+		Songs: firstOf(list.Songs, maxHomeEntries),
+	}}), nil
+}
+
+func (catalogue *Catalogue) newReleaseRow(ctx context.Context, country string) ([]music.Row, error) {
+	releases, err := catalogue.releasedIn(ctx, country)
+	if err != nil || len(releases.Albums) == 0 {
 		return nil, err
 	}
 	return withIDs([]music.Row{{
 		Category: music.NewReleases, Title: "New releases", Country: country,
-		Albums: firstOf(albums, maxHomeEntries),
+		Albums: firstOf(releases.Albums, maxHomeEntries),
 	}}), nil
+}
+
+func (catalogue *Catalogue) releasedIn(ctx context.Context, country string) (ytmusic.Releases, error) {
+	return catalogue.releases.Get(ctx, country, func(ctx context.Context) (ytmusic.Releases, error) {
+		return catalogue.source.NewReleases(ctx, country)
+	})
 }
 
 func (catalogue *Catalogue) languageRow(ctx context.Context, code string) ([]music.Row, error) {
@@ -119,7 +157,7 @@ func (catalogue *Catalogue) languageRow(ctx context.Context, code string) ([]mus
 	}
 	return []music.Row{{
 		ID: string(music.LanguageMusic) + "-" + code, Category: music.LanguageMusic, Title: name + " music", Language: code,
-		Playlists: firstOf(found.Playlists, maxLanguageLists),
+		Playlists: firstOf(found.Playlists, maxHomePlaylists),
 	}}, nil
 }
 

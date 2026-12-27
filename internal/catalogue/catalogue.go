@@ -52,7 +52,7 @@ type Catalogue struct {
 	imports     *kept.Answers[music.PlaylistPage]
 	radios      *kept.Answers[[]music.Song]
 	charts      *kept.Answers[ytmusic.Charts]
-	releases    *kept.Answers[[]music.Album]
+	releases    *kept.Answers[ytmusic.Releases]
 	moods       *kept.Answers[ytmusic.Moods]
 	moodPages   *kept.Answers[ytmusic.MoodPage]
 	lyrics      *kept.Answers[Lyrics]
@@ -74,7 +74,7 @@ func New(source *ytmusic.Client, covers *covers.Covers, listed *listed.Songs) *C
 		imports:     kept.New[music.PlaylistPage](time.Minute, importTimeout, 5),
 		radios:      kept.New[[]music.Song](searchesLast, answerTimeout, manyAnswers),
 		charts:      kept.New[ytmusic.Charts](chartsLast, answerTimeout, someAnswers),
-		releases:    kept.New[[]music.Album](chartsLast, answerTimeout, someAnswers),
+		releases:    kept.New[ytmusic.Releases](chartsLast, answerTimeout, someAnswers),
 		moods:       kept.New[ytmusic.Moods](pagesLast, answerTimeout, someAnswers).KeepBriefly(incompleteLasts, lacksDecades),
 		moodPages:   kept.New[ytmusic.MoodPage](pagesLast, answerTimeout, someAnswers),
 		lyrics:      kept.New[Lyrics](pagesLast, answerTimeout, manyAnswers),

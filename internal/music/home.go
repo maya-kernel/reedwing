@@ -7,13 +7,16 @@ type Category string
 
 const (
 	TopSongs       Category = "top-songs"
+	NewSongs       Category = "new-songs"
 	NewReleases    Category = "new-releases"
+	BiggestHits    Category = "biggest-hits"
 	PopularArtists Category = "popular-artists"
+	GenreCharts    Category = "genre-charts"
 	Countries      Category = "countries"
 	LanguageMusic  Category = "language"
 )
 
-var categories = []Category{TopSongs, NewReleases, PopularArtists, Countries}
+var categories = []Category{TopSongs, NewSongs, NewReleases, BiggestHits, PopularArtists, GenreCharts, Countries}
 
 // IsCategory says whether people can switch this category off. Languages have a choice
 // of their own.

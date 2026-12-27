@@ -3,9 +3,12 @@ import { abilityNames } from "./names.js";
 const maxLanguages = 5;
 
 const categoryNames = {
-  "top-songs": "Top songs",
-  "new-releases": "New releases",
+  "new-songs": "New songs",
+  "new-releases": "New albums",
+  "biggest-hits": "Biggest hits",
   "popular-artists": "Popular artists",
+  "top-songs": "Top songs",
+  "genre-charts": "Genre charts",
   countries: "Around the world",
 };
 
