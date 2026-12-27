@@ -27,7 +27,7 @@ var files embed.FS
 var assets = []string{
 	"style.css", "public.css", "public.js", "choices.js",
 	"admin.css", "admin.js", "youtube.js", "tidal.js", "api.js",
-	"outside.css", "outside.js", "outside-page.js", "names.js", "logo.svg",
+	"outside.css", "outside.js", "outside-page.js", "updates.js", "names.js", "dates.js", "logo.svg",
 }
 
 // edition is part of the addresses the pages load their files from, and changes when a file does.

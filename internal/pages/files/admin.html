@@ -77,9 +77,9 @@
           <dd><span id="storage"></span> <small id="storage-limit"></small></dd>
         </div>
         <div>
-          <dt id="update-note" role="status">yt-dlp</dt>
-          <dd class="version">
-            <span id="version"></span>
+          <dt id="updates-checked">Updates</dt>
+          <dd class="updates">
+            <span id="updates-summary" role="status"></span>
             <button id="update" type="button">Update</button>
           </dd>
         </div>
@@ -360,6 +360,15 @@
         </div>
       </section>
 
+      <section class="box">
+        <header>
+          <h2>Updates</h2>
+          <label class="weekly">Weekly <input type="checkbox" class="switch" role="switch" id="weekly-updates"></label>
+        </header>
+        <p class="hint">Weekly updates wait until nobody is listening. A new version stays only if it plays a test song.</p>
+        <div id="parts"></div>
+      </section>
+
       <form class="box" id="settings">
         <header>
           <h2>Settings</h2>
@@ -493,6 +502,13 @@
 
   <template id="ability-switch">
     <label class="setting"><span></span><input type="checkbox" class="switch" role="switch"></label>
+  </template>
+
+  <template id="part-row">
+    <div class="setting">
+      <span class="account-part"><span class="part-name"></span> <small></small></span>
+      <span class="part-version"></span>
+    </div>
   </template>
 
   <template id="link-row">

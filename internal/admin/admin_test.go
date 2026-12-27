@@ -20,8 +20,8 @@ import (
 	"github.com/maya-kernel/reedwing/internal/outside"
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/tidal"
+	"github.com/maya-kernel/reedwing/internal/updates"
 	"github.com/maya-kernel/reedwing/internal/youtube"
-	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
 
 const (
@@ -39,10 +39,12 @@ func (fakeCheckup) PlayTestSong(context.Context) checkup.TestResult {
 	return checkup.TestResult{Quick: true}
 }
 
-type fakeUpdater struct{ starts int }
+type fakeUpdates struct{ starts int }
 
-func (*fakeUpdater) State() ytdlp.UpdateState { return ytdlp.UpdateState{Version: "2026.12.12"} }
-func (updater *fakeUpdater) Start()           { updater.starts++ }
+func (*fakeUpdates) State(context.Context) updates.State {
+	return updates.State{Parts: []updates.PartState{{Name: "yt-dlp", Version: "2026.12.12"}}}
+}
+func (fake *fakeUpdates) Start() { fake.starts++ }
 
 type silentSource struct{}
 
@@ -53,7 +55,7 @@ func (silentSource) OpenAudio(context.Context, string) (io.ReadCloser, int64, er
 type fixture struct {
 	options  Options
 	handler  http.Handler
-	updater  *fakeUpdater
+	updates  *fakeUpdates
 	lavalink *fakeLavalink
 	checker  *fakeChecker
 	cookie   *http.Cookie
@@ -107,17 +109,17 @@ func newFixtureWith(t *testing.T, tidalURL string) *fixture {
 		t.Fatal(err)
 	}
 
-	updater := &fakeUpdater{}
+	fakeUpdates := &fakeUpdates{}
 	checker := &fakeChecker{}
 	options := Options{
 		Account: account, Links: linkStore, Listeners: listeners.New(5), Library: library,
-		Settings: settingStore, Checkup: fakeCheckup{}, Updater: updater,
+		Settings: settingStore, Checkup: fakeCheckup{}, Updates: fakeUpdates,
 		Login: login, Cookies: cookies, Checker: checker, Tidal: tidal.NewAccount(tidalURL),
 		Outside: access,
 	}
 	mux := http.NewServeMux()
 	AddRoutes(mux, options)
-	return &fixture{options: options, handler: mux, updater: updater, lavalink: lavalink, checker: checker}
+	return &fixture{options: options, handler: mux, updates: fakeUpdates, lavalink: lavalink, checker: checker}
 }
 
 func (fixture *fixture) send(method, address, body string, headers map[string]string) *httptest.ResponseRecorder {
@@ -311,7 +313,7 @@ func TestOtherWebsitesCannotChangeAnything(t *testing.T) {
 			t.Errorf("%v answered %d", headers, reply.Code)
 		}
 	}
-	if fixture.updater.starts != 0 {
+	if fixture.updates.starts != 0 {
 		t.Fatal("another website started an update")
 	}
 }

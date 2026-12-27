@@ -56,7 +56,7 @@ func (checkup *Checkup) Parts(ctx context.Context) Parts {
 	var parts Parts
 	var pings sync.WaitGroup
 	pings.Go(func() { parts.Lavalink = checkup.lavalink.Ping(ctx) == nil })
-	pings.Go(func() { parts.Cipher = checkup.cipherURL == "" || pingCipher(ctx, checkup.cipherURL) == nil })
+	pings.Go(func() { parts.Cipher = checkup.cipherURL == "" || Ping(ctx, checkup.cipherURL) == nil })
 	pings.Wait()
 	return parts
 }
@@ -84,7 +84,8 @@ func (checkup *Checkup) PlayTestSong(ctx context.Context) TestResult {
 	return result
 }
 
-func pingCipher(ctx context.Context, address string) error {
+// Ping fails unless a program answers at the address.
+func Ping(ctx context.Context, address string) error {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return err
@@ -95,7 +96,7 @@ func pingCipher(ctx context.Context, address string) error {
 	}
 	response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return fmt.Errorf("the cipher answered %d", response.StatusCode)
+		return fmt.Errorf("%s answered %d", address, response.StatusCode)
 	}
 	return nil
 }

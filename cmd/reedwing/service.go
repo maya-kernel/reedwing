@@ -39,7 +39,6 @@ const (
 type service struct {
 	handler http.Handler
 	library *audio.Library
-	updater *ytdlp.Updater
 
 	stopWork func()
 }
@@ -58,9 +57,10 @@ func openService(environment environment) (*service, error) {
 		return nil, err
 	}
 	settingStore, err := settings.Open(filepath.Join(environment.dataFolder, "settings.json"), settings.Settings{
-		PublicAddress:  environment.publicAddress,
-		MaxListeners:   defaultListeners,
-		CacheMegabytes: environment.cacheMegabytes,
+		PublicAddress:    environment.publicAddress,
+		MaxListeners:     defaultListeners,
+		CacheMegabytes:   environment.cacheMegabytes,
+		HasWeeklyUpdates: true,
 	})
 	if err != nil {
 		return nil, err
@@ -104,18 +104,24 @@ func openService(environment environment) (*service, error) {
 		QuickMaxBytes: lavalink.MaxAudioBytes,
 	})
 	if err != nil {
-		updater.Close()
 		return nil, err
 	}
 
 	access, err := openOutsideAccess(environment)
 	if err != nil {
-		updater.Close()
 		library.Close()
 		return nil, err
 	}
 
 	listening := listeners.New(settingStore.Current().MaxListeners)
+	programs, err := openUpdates(environment, updateTools{
+		settings: settingStore, listeners: listening, ytdlp: updater,
+		lavalink: catalogues, tidalAccount: tidalAccount, tidalSource: tidalSource,
+	})
+	if err != nil {
+		library.Close()
+		return nil, err
+	}
 	mux := http.NewServeMux()
 	server.AddRoutes(mux, server.Options{
 		Version:   version,
@@ -136,7 +142,7 @@ func openService(environment environment) (*service, error) {
 		Library:   library,
 		Settings:  settingStore,
 		Checkup:   checkup.New(catalogues, environment.cipherURL, program.Best(), tidalAccount, tidalSource),
-		Updater:   updater,
+		Updates:   programs,
 		Login:     login,
 		Cookies:   cookies,
 		Checker:   program,
@@ -145,8 +151,8 @@ func openService(environment environment) (*service, error) {
 	})
 	mux.HandleFunc(outside.CheckPattern, access.AnswerCheck)
 	pages.AddAssets(mux)
-	stopWork := startWork(login.Run, covers.Run, listedSongs.Run, tidalAccount.Run, access.Run)
-	return &service{handler: reply.LimitReading(mux), library: library, updater: updater, stopWork: stopWork}, nil
+	stopWork := startWork(login.Run, covers.Run, listedSongs.Run, tidalAccount.Run, access.Run, programs.Run)
+	return &service{handler: reply.LimitReading(mux), library: library, stopWork: stopWork}, nil
 }
 
 // openYouTubeAccount reads how Lavalink and yt-dlp are signed in, each in its own way.
@@ -190,6 +196,5 @@ func startWork(tasks ...func(context.Context)) (stop func()) {
 // Close stops what is still loading.
 func (service *service) Close() {
 	service.stopWork()
-	service.updater.Close()
 	service.library.Close()
 }

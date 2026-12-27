@@ -23,9 +23,13 @@ services:
       # These two only answer while the optional container below runs.
       TIDAL_URL: http://tidal:8000
       TIDAL_KEEPER_URL: http://tidal:8001
+      # These say which versions run.
+      LAVALINK_KEEPER_URL: http://lavalink:26801
+      CIPHER_KEEPER_URL: http://cipher:26801
       REEDWING_CACHE_MB: ${REEDWING_CACHE_MB:-2048}
     volumes:
       - data:/data
+      - programs:/programs
       - lavalink-log:/lavalink-log:ro
     networks:
       - default
@@ -34,23 +38,34 @@ services:
       - lavalink
 
   lavalink:
-    image: ghcr.io/lavalink-devs/lavalink:4.3.0-alpine
+    build:
+      context: .
+      target: lavalink
+    image: reedwing-lavalink:local
+    init: true
     restart: unless-stopped
     environment:
       _JAVA_OPTIONS: -Xmx512m
     volumes:
       - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
       - lavalink-log:/opt/Lavalink/log
+      - programs:/programs:ro
     depends_on:
       - cipher
 
   # Works out YouTube's signed audio links for Lavalink.
   cipher:
-    image: ghcr.io/kikkia/yt-cipher@sha256:bef6d041063d0da879ddb8729ff7f66a3354e4d1eada6188613a0bb7ecd2e7ac
+    build:
+      context: .
+      target: cipher
+    image: reedwing-cipher:local
+    init: true
     restart: unless-stopped
     environment:
       API_TOKEN: reedwing-internal
       OVERRIDE_SCRIPT_VARIANT: IAS
+    volumes:
+      - programs:/programs:ro
 
   # Optional: plays songs in lossless from your own Tidal account. Read the warnings in the
   # README first. It only runs with COMPOSE_PROFILES=tidal in the .env file.
@@ -60,8 +75,12 @@ services:
     init: true
     restart: unless-stopped
     command: [python, /keeper/keeper.py]
+    environment:
+      # When the image above was built.
+      INCLUDED_HIFI_API: "20260808.213532"
     volumes:
       - ./tidal:/keeper:ro
+      - programs:/programs:ro
       # Holds the account's tokens. No other container can read it.
       - tidal-account:/tokens
     # It has no password, so only Reedwing can reach it.
@@ -75,6 +94,8 @@ networks:
 
 volumes:
   data:
+  # New versions from the Update button. Only Reedwing can write here.
+  programs:
   tidal-account:
   # Only in memory. 322 is the user Lavalink runs as.
   lavalink-log:

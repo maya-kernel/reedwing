@@ -29,6 +29,8 @@ type Settings struct {
 	PublicAddress  string `json:"publicAddress"`
 	MaxListeners   int    `json:"maxListeners"`
 	CacheMegabytes int64  `json:"cacheMegabytes"`
+	// HasWeeklyUpdates lets Reedwing update the programs it depends on by itself.
+	HasWeeklyUpdates bool `json:"hasWeeklyUpdates"`
 	// AbilitiesOff are switched off for every key that has no exception.
 	AbilitiesOff []ability.Ability `json:"abilitiesOff,omitempty"`
 }

@@ -2,12 +2,27 @@ package settings
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
 
 	"github.com/maya-kernel/reedwing/internal/ability"
 )
+
+func TestAFileFromBeforeASettingExisted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"maxListeners": 3}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path, Settings{MaxListeners: 5, HasWeeklyUpdates: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := store.Current(); got.MaxListeners != 3 || !got.HasWeeklyUpdates {
+		t.Errorf("read %+v", got)
+	}
+}
 
 func TestSave(t *testing.T) {
 	good := Settings{PublicAddress: "https://music.example.com", MaxListeners: 5, CacheMegabytes: 2048}

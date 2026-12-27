@@ -19,6 +19,13 @@ KEEPER_PORT = 8001
 SERVER_PORT = "8000"
 DEFAULT_COUNTRY = "US"
 
+# Reedwing puts newer versions of hifi-api here, each in a folder of its own. The file says
+# which one to run. Without it, the one in the image runs.
+VERSIONS = Path("/programs/hifi-api")
+VERSION_FILE = VERSIONS / "version"
+INCLUDED_VERSION = os.environ["INCLUDED_HIFI_API"]
+INCLUDED_FOLDER = Path("/app")
+
 TOKENS = Path("/tokens/token.json")
 # A new sign-in is only used once it has worked, so a failed one changes nothing.
 NEW_TOKENS = Path("/tokens/new-token.json")
@@ -36,6 +43,7 @@ class Server:
     def __init__(self):
         self.lock = threading.Lock()
         self.process = None
+        self.version = wanted_version()
 
     def restart(self):
         with self.lock:
@@ -43,18 +51,28 @@ class Server:
             self._start()
 
     def look_after(self):
-        """Starts it again if it has stopped by itself."""
+        """Starts it again if it has stopped by itself, or if another version is wanted."""
         with self.lock:
-            if self.process is None or self.process.poll() is not None:
+            if self.version != wanted_version():
+                self._stop()
+            if not self._is_running():
                 self._start()
 
+    def is_running(self):
+        with self.lock:
+            return self._is_running()
+
+    def _is_running(self):
+        return self.process is not None and self.process.poll() is None
+
     def _start(self):
+        self.version = wanted_version()
         if not TOKENS.exists():
             return
         command = [sys.executable, "-m", "uvicorn", "main:app", "--host", "0.0.0.0", "--port", SERVER_PORT,
                    "--no-access-log"]
-        environment = os.environ | {"TOKEN_FILE": str(TOKENS), "COUNTRY_CODE": country() or DEFAULT_COUNTRY}
-        self.process = subprocess.Popen(command, env=environment)
+        environment = {"TOKEN_FILE": str(TOKENS), "COUNTRY_CODE": country() or DEFAULT_COUNTRY}
+        self.process = subprocess.Popen(command, **place_of(self.version, environment))
 
     def _stop(self):
         if self.process is not None:
@@ -71,9 +89,9 @@ class SignIn:
         self.address = ""
         self.has_address = threading.Event()
         NEW_TOKENS.unlink(missing_ok=True)
-        environment = os.environ | {"TOKEN_FILE": str(NEW_TOKENS), "PYTHONUNBUFFERED": "1", "COLUMNS": "400"}
+        environment = {"TOKEN_FILE": str(NEW_TOKENS), "PYTHONUNBUFFERED": "1", "COLUMNS": "400"}
         self.process = subprocess.Popen(
-            [sys.executable, "tidal_auth/tidal_auth.py"], env=environment, text=True,
+            [sys.executable, "tidal_auth/tidal_auth.py"], **place_of(server.version, environment), text=True,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         self.timer = threading.Timer(SIGN_IN_SECONDS, self.cancel)
         self.timer.daemon = True
@@ -115,6 +133,8 @@ class Keeper:
             "isSignedIn": TOKENS.exists(),
             "country": country(),
             "signInAddress": sign_in.address if is_waiting else "",
+            "versions": {"hifi-api": self.server.version},
+            "isRunning": self.server.is_running(),
         }
 
     def start_sign_in(self):
@@ -133,6 +153,24 @@ class Keeper:
                 return
             TOKENS.unlink(missing_ok=True)
             self.server.restart()
+
+
+def wanted_version():
+    try:
+        added = VERSION_FILE.read_text().strip()
+    except OSError:
+        return INCLUDED_VERSION
+    # Both say when they were built, such as 20260808.213532.
+    is_usable = re.fullmatch(r"\d{8}\.\d{6}", added) and (VERSIONS / added).is_dir()
+    return added if is_usable and added > INCLUDED_VERSION else INCLUDED_VERSION
+
+
+def place_of(version, environment):
+    """Where to run a version, and with which packages."""
+    if version == INCLUDED_VERSION:
+        return {"cwd": INCLUDED_FOLDER, "env": os.environ | environment}
+    folder = VERSIONS / version
+    return {"cwd": folder / "app", "env": os.environ | environment | {"PYTHONPATH": str(folder / "packages")}}
 
 
 def country():

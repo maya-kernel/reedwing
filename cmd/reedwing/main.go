@@ -38,6 +38,9 @@ func run(arguments []string) error {
 		return err
 	}
 
+	if len(arguments) == 2 && arguments[0] == "keep" {
+		return keep(arguments[1], environment.programsFolder)
+	}
 	switch strings.Join(arguments, " ") {
 	case "":
 		return serve(environment)
@@ -82,12 +85,18 @@ func serve(environment environment) error {
 		IdleTimeout:       idleTimeout,
 		MaxHeaderBytes:    maxHeaderBytes,
 	}
+	slog.Info("Reedwing is ready", "version", version, "address", server.Addr)
+	return listen(server)
+}
+
+// listen answers until the program is told to stop.
+func listen(server *http.Server) error {
 	stopped, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
-	slog.Info("Reedwing is ready", "version", version, "address", server.Addr)
 
+	var err error
 	select {
 	case err = <-failed:
 	case <-stopped.Done():

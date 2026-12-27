@@ -24,6 +24,11 @@ type environment struct {
 	lavalinkLog string
 	cipherURL   string
 	ytdlpPath   string
+	// programsFolder is shared with the other containers. Their keepers run the versions
+	// that Reedwing puts there. Without it, only yt-dlp can be updated.
+	programsFolder    string
+	lavalinkKeeperURL string
+	cipherKeeperURL   string
 	// tidalURL is hifi-api, and tidalKeeperURL what signs it in. Its container is optional.
 	tidalURL       string
 	tidalKeeperURL string
@@ -37,18 +42,21 @@ func readEnvironment() (environment, error) {
 		return environment{}, errors.New("REEDWING_CACHE_MB must be a whole number above 0")
 	}
 	return environment{
-		address:          variable("REEDWING_ADDRESS", "127.0.0.1:26800"),
-		publicAddress:    variable("REEDWING_PUBLIC_ADDRESS", "http://127.0.0.1:26800"),
-		dataFolder:       variable("REEDWING_DATA", "data"),
-		cacheMegabytes:   megabytes,
-		lavalinkURL:      strings.TrimRight(variable("LAVALINK_URL", "http://127.0.0.1:2333"), "/"),
-		lavalinkPassword: variable("LAVALINK_PASSWORD", ""),
-		lavalinkLog:      variable("LAVALINK_LOG", ""),
-		cipherURL:        variable("CIPHER_URL", ""),
-		ytdlpPath:        variable("YTDLP_PATH", "yt-dlp"),
-		tidalURL:         variable("TIDAL_URL", ""),
-		tidalKeeperURL:   variable("TIDAL_KEEPER_URL", ""),
-		cloudflaredPath:  variable("CLOUDFLARED_PATH", "cloudflared"),
+		address:           variable("REEDWING_ADDRESS", "127.0.0.1:26800"),
+		publicAddress:     variable("REEDWING_PUBLIC_ADDRESS", "http://127.0.0.1:26800"),
+		dataFolder:        variable("REEDWING_DATA", "data"),
+		cacheMegabytes:    megabytes,
+		lavalinkURL:       strings.TrimRight(variable("LAVALINK_URL", "http://127.0.0.1:2333"), "/"),
+		lavalinkPassword:  variable("LAVALINK_PASSWORD", ""),
+		lavalinkLog:       variable("LAVALINK_LOG", ""),
+		cipherURL:         variable("CIPHER_URL", ""),
+		ytdlpPath:         variable("YTDLP_PATH", "yt-dlp"),
+		programsFolder:    variable("REEDWING_PROGRAMS", ""),
+		lavalinkKeeperURL: variable("LAVALINK_KEEPER_URL", ""),
+		cipherKeeperURL:   variable("CIPHER_KEEPER_URL", ""),
+		tidalURL:          variable("TIDAL_URL", ""),
+		tidalKeeperURL:    variable("TIDAL_KEEPER_URL", ""),
+		cloudflaredPath:   variable("CLOUDFLARED_PATH", "cloudflared"),
 	}, nil
 }
 

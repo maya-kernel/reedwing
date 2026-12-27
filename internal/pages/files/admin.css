@@ -142,7 +142,7 @@ h2 {
   font-weight: 500;
 }
 
-.figures .version {
+.figures .updates {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -287,8 +287,7 @@ td.key-start {
   gap: 8px;
 }
 
-#youtube .hint,
-#tidal .hint {
+section > .hint {
   padding: 13px 18px;
   border-bottom: 1px solid var(--line);
   color: var(--ink-quiet);
@@ -334,6 +333,23 @@ td.key-start {
 
 .account-part small.warning {
   color: var(--warning);
+}
+
+.weekly {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  /* Easy to touch without making the header taller. */
+  min-height: 44px;
+  margin-block: -10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.part-version {
+  flex-shrink: 0;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
 }
 
 #settings-note {

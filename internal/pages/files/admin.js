@@ -1,23 +1,18 @@
 import { copyText, send, showBriefly, showLasting } from "./api.js";
+import { daysAgo } from "./dates.js";
 import { abilityNames } from "./names.js";
 import { listenToOutsidePage, showOutsidePage } from "./outside-page.js";
 import { listenToOutside, showOutside } from "./outside.js";
 import { listenToTidal, showTidal } from "./tidal.js";
+import { listenToUpdates, showUpdates, versionOf } from "./updates.js";
 import { listenToYouTube, showYouTube } from "./youtube.js";
 
 const refreshMs = 5000;
-const dayMs = 24 * 60 * 60 * 1000;
 const bytesPerGigabyte = 1024 ** 3;
 const megabytesPerGigabyte = 1024;
 
 const soundNames = { best: "Best", small: "Smaller" };
 const placeNames = { music: "YouTube Music", all: "Everywhere" };
-const updateNotes = {
-  updated: "yt-dlp · updated",
-  newest: "yt-dlp · already the newest",
-  broken: "yt-dlp · the new version didn't work, so nothing changed",
-  failed: "yt-dlp · couldn't update, try again later",
-};
 
 const element = (selector) => document.querySelector(selector);
 const createAccountForm = element("#create-account");
@@ -37,11 +32,11 @@ function start() {
   signInForm.addEventListener("submit", signIn);
   element("#sign-out").addEventListener("click", signOut);
   element("#test").addEventListener("click", playTestSong);
-  element("#update").addEventListener("click", () => change("POST", "/admin/update"));
   element("#create-key").addEventListener("click", createKey);
   element("#hide-key").addEventListener("click", hideKey);
   element("#copy-key").addEventListener("click", () => copyNewKey("#copy-key", newKey.key, "Copy key"));
   element("#copy-setup-link").addEventListener("click", () => copyNewKey("#copy-setup-link", setupLink(), "Copy setup link"));
+  listenToUpdates(change);
   listenToYouTube(change, refresh);
   listenToTidal(change, refresh);
   listenToOutside(change, refresh);
@@ -157,6 +152,7 @@ function show() {
   showStatus(problem ? "Slow start" : "Working", Boolean(problem));
   showNotice(testNotice || problem);
   showFigures();
+  showUpdates(state);
   showNewKey();
   showLinks();
   showAbilities();
@@ -175,7 +171,9 @@ function setAvailable(isAvailable) {
 }
 
 function partsProblem() {
-  if (!state.update.version) return "yt-dlp isn't working, so some songs won't play.";
+  if (!versionOf(state.updates, "yt-dlp")) return "yt-dlp isn't working, so some songs won't play.";
+  // An update restarts these for a moment.
+  if (state.updates.isRunning) return "";
   if (!state.parts.lavalink) return "Lavalink isn't answering, so songs take about 10 seconds to start.";
   if (!state.parts.cipher) return "yt-cipher isn't answering, so songs may take about 10 seconds to start.";
   return "";
@@ -196,14 +194,6 @@ function showFigures() {
   element("#listening-limit").textContent = `of ${state.settings.maxListeners}`;
   element("#storage").textContent = oneDecimal(state.usedBytes / bytesPerGigabyte);
   element("#storage-limit").textContent = `of ${gigabytes(state.settings.cacheMegabytes)} GB`;
-
-  const { version, isRunning, result } = state.update;
-  const button = element("#update");
-  element("#version").textContent = version || "Not working";
-  element("#update-note").textContent = updateNotes[result] ?? "yt-dlp";
-  button.textContent = isRunning ? "Updating…" : "Update";
-  button.dataset.busy = isRunning;
-  button.disabled = isRunning;
 }
 
 async function createKey() {
@@ -406,15 +396,6 @@ function youTubeResult({ quick, prepared }) {
   if (prepared) return "The test song plays, but songs take about 10 seconds to start right now.";
   if (quick) return "The test song plays, but yt-dlp doesn't work. Try an update.";
   return "The test song doesn't play. Try an update.";
-}
-
-function daysAgo(day) {
-  if (!day) return "Never";
-  const today = new Date().toISOString().slice(0, 10);
-  const days = Math.round((Date.parse(today) - Date.parse(day)) / dayMs);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return `${days} days ago`;
 }
 
 const oneDecimal = (value) => String(Math.round(value * 10) / 10);

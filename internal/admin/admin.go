@@ -23,8 +23,8 @@ import (
 	"github.com/maya-kernel/reedwing/internal/song"
 	"github.com/maya-kernel/reedwing/internal/throttle"
 	"github.com/maya-kernel/reedwing/internal/tidal"
+	"github.com/maya-kernel/reedwing/internal/updates"
 	"github.com/maya-kernel/reedwing/internal/youtube"
-	"github.com/maya-kernel/reedwing/internal/ytdlp"
 )
 
 const (
@@ -45,9 +45,9 @@ type Checkup interface {
 	PlayTestSong(ctx context.Context) checkup.TestResult
 }
 
-// Updater keeps yt-dlp new.
-type Updater interface {
-	State() ytdlp.UpdateState
+// Updates keeps the programs that Reedwing depends on new.
+type Updates interface {
+	State(ctx context.Context) updates.State
 	Start()
 }
 
@@ -59,7 +59,7 @@ type Options struct {
 	Library   *audio.Library
 	Settings  *settings.Store
 	Checkup   Checkup
-	Updater   Updater
+	Updates   Updates
 	Login     *youtube.Login
 	Cookies   *youtube.Cookies
 	Checker   AccountChecker
@@ -156,7 +156,7 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"parts":     admin.options.Checkup.Parts(request.Context()),
 		"listening": admin.options.Listeners.Count(),
 		"usedBytes": admin.options.Library.UsedBytes(),
-		"update":    admin.options.Updater.State(),
+		"updates":   admin.options.Updates.State(request.Context()),
 		"settings":  admin.options.Settings.Current(),
 		"links":     rows,
 		"abilities": ability.All(),
@@ -244,7 +244,7 @@ func (admin *admin) playTestSong(writer http.ResponseWriter, request *http.Reque
 }
 
 func (admin *admin) update(writer http.ResponseWriter, _ *http.Request) {
-	admin.options.Updater.Start()
+	admin.options.Updates.Start()
 	writer.WriteHeader(http.StatusAccepted)
 }
 

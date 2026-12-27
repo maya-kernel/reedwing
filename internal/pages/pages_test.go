@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -54,7 +55,9 @@ func TestScriptsImportFromTheirOwnEdition(t *testing.T) {
 				t.Errorf("%s imports %s, which stays the same after an update", name, imported[1])
 				continue
 			}
-			readFile(file)
+			if !slices.Contains(assets, file) {
+				t.Errorf("%s imports %s, which isn't served", name, file)
+			}
 		}
 	}
 }
