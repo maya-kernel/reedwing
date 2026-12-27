@@ -12,6 +12,11 @@ button,
   font-size: 13px;
 }
 
+/* Signing in looks like the page for making links. */
+body:has(.account:not([hidden])) {
+  background: var(--welcome);
+}
+
 .account {
   display: grid;
   gap: 18px;
@@ -21,6 +26,7 @@ button,
   border: 1px solid var(--line);
   border-radius: 18px;
   background: var(--card);
+  box-shadow: var(--shadow);
 }
 
 .account img {
@@ -52,7 +58,8 @@ button,
 }
 
 .bar h1 {
-  font-size: 19px;
+  font-size: 20px;
+  line-height: 1.2;
 }
 
 .bar .actions {
@@ -102,7 +109,7 @@ button,
 }
 
 h2 {
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .figures {
@@ -180,7 +187,8 @@ td.tool {
   white-space: nowrap;
 }
 
-td.tool button {
+/* Counts less than the hover colours. */
+:where(td.tool) button {
   width: 34px;
   padding: 0;
   border-color: transparent;
@@ -188,6 +196,8 @@ td.tool button {
 }
 
 td.key-start {
+  /* This font sits higher than the one beside it. */
+  padding-block: 7px 5px;
   color: var(--ink-soft);
   font-size: 13px;
 }
@@ -224,15 +234,23 @@ td.key-start {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 56px;
-  padding: 10px 18px;
+  min-height: 52px;
+  padding: 8px 18px;
+  font-size: 14px;
 }
 
 .setting:has(.switch) {
   cursor: pointer;
 }
 
-.setting + .setting {
+@media (hover: hover) {
+  .setting:has(.switch:not(:disabled)):hover {
+    background: var(--fill);
+  }
+}
+
+/* A hidden first row leaves the line to the header above. */
+.setting:where(:not([hidden])) ~ .setting {
   border-top: 1px solid var(--line);
 }
 
@@ -242,6 +260,21 @@ td.key-start {
   padding: 0 12px;
   border-radius: 8px;
   font-size: 14px;
+}
+
+.with-unit {
+  position: relative;
+}
+
+.setting .with-unit input {
+  padding-right: 38px;
+}
+
+.with-unit .unit {
+  position: absolute;
+  right: 12px;
+  color: var(--ink-quiet);
+  pointer-events: none;
 }
 
 .setting input.wide {
@@ -319,11 +352,25 @@ dialog {
   border: 1px solid var(--line);
   border-radius: 16px;
   background: var(--card);
+  box-shadow: 0 24px 64px rgb(0 0 0 / 26%);
   color: var(--ink);
+  transition: opacity 180ms, transform 180ms cubic-bezier(.16, 1, .3, 1);
 }
 
 dialog::backdrop {
   background: rgb(0 0 0 / 45%);
+  transition: opacity 180ms;
+}
+
+@starting-style {
+  dialog[open] {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+
+  dialog[open]::backdrop {
+    opacity: 0;
+  }
 }
 
 dialog h2 {
@@ -393,7 +440,7 @@ dialog .problem {
 /* The lines at the edges fall under the box's own. */
 .switches .setting {
   margin: 0 -1px -1px 0;
-  border: solid var(--line);
+  border: solid var(--line-solid);
   border-width: 0 1px 1px 0;
 }
 
@@ -421,6 +468,15 @@ dialog .actions {
 }
 
 @media (max-width: 560px) {
+  .bar .actions,
+  .bar .actions button {
+    flex: 1 0 auto;
+  }
+
+  .bar .actions {
+    width: 100%;
+  }
+
   .account-part small {
     display: block;
     margin-left: 0;
@@ -442,5 +498,18 @@ dialog .actions {
 
   td.tool {
     padding-inline: 5px;
+  }
+
+  /* The key moves under its name, which needs the room. */
+  .key-start {
+    display: none;
+  }
+
+  td.name::after {
+    display: block;
+    color: var(--ink-quiet);
+    font: 12px/1.4 "Cascadia Mono", Consolas, ui-monospace, monospace;
+    letter-spacing: .1em;
+    content: attr(data-key-start);
   }
 }

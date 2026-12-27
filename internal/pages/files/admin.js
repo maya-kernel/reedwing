@@ -248,6 +248,7 @@ function showLinks() {
   showRows("#links", "#link-row", state.links, (link) => link.id, addLinkActions, (row, link) => {
     row.querySelector(".name").textContent = link.name;
     row.querySelector(".key-start").textContent = `${link.keyStart}…`;
+    row.querySelector(".name").dataset.keyStart = `${link.keyStart}…`;
     row.querySelector(".sound").textContent = soundOf(link);
     row.querySelector(".places").textContent = placeNames[link.choices.places];
     row.querySelector(".last-used").textContent = daysAgo(link.lastUsed);

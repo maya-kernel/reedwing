@@ -46,7 +46,7 @@
 
 .way:has(:checked) {
   border-color: var(--accent);
-  background: var(--fill);
+  background: var(--accent-fill);
 }
 
 .way:has(:focus-visible) {
@@ -55,11 +55,18 @@
 }
 
 .way input {
-  width: 15px;
-  height: 15px;
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
   margin: 0;
+  border: 1.5px solid var(--ink-quiet);
+  border-radius: 50%;
   outline: none;
-  accent-color: var(--accent);
+}
+
+.way input:checked {
+  border: 5px solid var(--accent);
 }
 
 .way-head {
@@ -145,9 +152,20 @@
 }
 
 #scan-code .secret {
+  display: block;
+  margin-top: 4px;
   color: var(--ink);
+  font-size: 12px;
   letter-spacing: 0;
   user-select: all;
+}
+
+#scan-code [name="code"] {
+  font-size: 20px;
+  letter-spacing: .3em;
+  text-align: center;
+  /* Evens out the space behind the last digit. */
+  text-indent: .3em;
 }
 
 /* Only a phone or tablet has the app itself. */
@@ -200,6 +218,12 @@
 .fields dt ~ dt,
 .fields dt ~ dt + dd {
   border-top: 1px solid var(--line);
+}
+
+/* This font sits higher than the one beside it. */
+.fields span.mono {
+  position: relative;
+  top: 1px;
 }
 
 .fields .copy {
@@ -392,7 +416,7 @@
 
 .segments label:has(:checked) {
   border-color: var(--accent);
-  background: var(--fill);
+  background: var(--accent-fill);
   color: var(--ink);
 }
 
@@ -446,6 +470,42 @@
 
   .fields dt {
     min-width: 0;
+  }
+
+  /* Each address gets the whole width under its label, with the button beside both. */
+  #outside-address .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  #outside-address dt,
+  #outside-address dd {
+    min-height: 0;
+    padding: 0 14px;
+    border: 0;
+  }
+
+  #outside-address dt {
+    padding-top: 10px;
+    font-size: 12.5px;
+  }
+
+  #outside-address dt ~ dt {
+    border-top: 1px solid var(--line);
+  }
+
+  #outside-address dd {
+    flex-wrap: nowrap;
+    padding-bottom: 10px;
+  }
+
+  #outside-address .copy {
+    flex: none;
+    margin-top: -18px;
+    padding: 0 11px;
+  }
+
+  #outside-address .copy svg {
+    display: none;
   }
 
   #outside .fields .mono {

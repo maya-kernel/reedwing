@@ -181,12 +181,18 @@ function show() {
 
   element("#outside-address").hidden = !isWorking;
   element("#address-text").textContent = access.address;
-  element("#link-page-text").textContent = linkPage();
-  element("#outside-page-text").textContent = adminPage();
+  showPageAddress(element("#link-page-text"), linkPage());
+  showPageAddress(element("#outside-page-text"), adminPage());
 
   showSteps(isWorking);
   showTunnelSteps();
   showProxySteps();
+}
+
+// Where there is little room, the line breaks before the page's name and not inside it.
+function showPageAddress(place, pageAddress) {
+  const page = pageAddress.slice(access.address.length);
+  place.replaceChildren(access.address, document.createElement("wbr"), page);
 }
 
 function showStatus() {

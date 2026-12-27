@@ -4,19 +4,29 @@
   --glow: #ffe3d6;
   --card: #fff;
   --line: rgb(30 20 15 / 12%);
+  /* The same line on a card, for lines that lie on each other. */
+  --line-solid: #e4e3e2;
   --fill: rgb(30 20 15 / 4.5%);
+  --hover: #f4f2f1;
   --selected: #fff;
   --ink: #1c1614;
   --ink-soft: #5f5550;
   --ink-quiet: #756a64;
   --accent: #c94a20;
+  --accent-fill: rgb(201 74 32 / 6%);
+  --switch-off: #978c86;
   --good: #1b7f4d;
   --good-fill: rgb(27 127 77 / 11%);
   --warning: #8a5a00;
   --warning-fill: rgb(200 140 0 / 14%);
   --danger: #c42b1c;
+  --danger-fill: rgb(196 43 28 / 7%);
+  --danger-ink: #fff;
   --button: #1c1614;
+  --button-hover: #3b322e;
   --button-ink: #fff;
+  --welcome: radial-gradient(700px 360px at 50% -60px, var(--glow), transparent 75%) no-repeat var(--ground);
+  --shadow: 0 18px 50px rgb(40 15 5 / 8%);
   --motion: 140ms cubic-bezier(.2, 0, 0, 1);
 }
 
@@ -26,18 +36,25 @@
     --glow: #3a1a12;
     --card: #1a1614;
     --line: rgb(255 240 232 / 12%);
+    --line-solid: #35302d;
     --fill: rgb(255 240 232 / 5.5%);
+    --hover: #27221f;
     --selected: #3a322e;
     --ink: #f7f1ee;
     --ink-soft: #b9ada7;
     --ink-quiet: #9a8e88;
     --accent: #ff8a5c;
+    --accent-fill: rgb(255 138 92 / 8%);
+    --switch-off: #756a64;
     --good: #5fd39b;
     --good-fill: rgb(95 211 155 / 13%);
     --warning: #f2bd62;
     --warning-fill: rgb(242 189 98 / 14%);
     --danger: #ff7b72;
+    --danger-fill: rgb(255 123 114 / 11%);
+    --danger-ink: #1c1614;
     --button: #f7f1ee;
+    --button-hover: #ddd5d1;
     --button-ink: #1c1614;
   }
 }
@@ -62,6 +79,7 @@ h1,
 h2 {
   font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   font-weight: 600;
+  letter-spacing: -.01em;
 }
 
 :focus-visible {
@@ -91,12 +109,7 @@ button,
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: opacity var(--motion), transform var(--motion);
-}
-
-button:hover,
-.button:hover {
-  opacity: .84;
+  transition: background var(--motion), opacity var(--motion), transform var(--motion);
 }
 
 button:active,
@@ -119,6 +132,33 @@ button.main,
 
 button.danger {
   color: var(--danger);
+}
+
+button.main.danger {
+  background: var(--danger);
+  color: var(--danger-ink);
+}
+
+/* A phone would keep these on after a tap. */
+@media (hover: hover) {
+  button:not(:disabled):hover,
+  .button:hover {
+    background: var(--hover);
+  }
+
+  button.danger:not(:disabled):hover {
+    background: var(--danger-fill);
+  }
+
+  button.main:not(:disabled):hover,
+  .button.main:hover {
+    background: var(--button-hover);
+  }
+
+  button.main.danger:not(:disabled):hover {
+    background: var(--danger);
+    opacity: .88;
+  }
 }
 
 button svg {
@@ -154,7 +194,7 @@ input[type="number"] {
   width: 38px;
   height: 22px;
   border-radius: 11px;
-  background: var(--ink-quiet);
+  background: var(--switch-off);
   cursor: pointer;
   transition: background var(--motion);
 }
@@ -167,6 +207,7 @@ input[type="number"] {
   height: 16px;
   border-radius: 50%;
   background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 24%);
   content: "";
   transition: transform var(--motion);
 }
@@ -192,7 +233,10 @@ input[type="number"] {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  * {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
     transition: none !important;
   }
 }
