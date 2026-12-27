@@ -10,9 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
-	"sync"
 	"time"
 )
 
@@ -24,8 +22,6 @@ const (
 	maxAnswerBytes = 16 << 20
 	// Asked together. Everyone who listens shares these.
 	maxQuestions = 6
-	// YouTube refuses for longer when it is asked again and again.
-	restAfterRefusal = 10 * time.Minute
 
 	defaultCountry  = "US"
 	defaultLanguage = "en"
@@ -40,13 +36,11 @@ var (
 
 // Client is safe for concurrent use.
 type Client struct {
-	address string
-	stills  string
-	http    *http.Client
-	slots   chan struct{}
-
-	mutex        sync.Mutex
-	restingUntil time.Time
+	address  string
+	stills   string
+	http     *http.Client
+	slots    chan struct{}
+	refusals refusals
 }
 
 // New makes a client. Time limits come from each call's context.
@@ -76,10 +70,16 @@ func (client *Client) ask(ctx context.Context, call string, from place, question
 		return node{}, ctx.Err()
 	}
 	// Checked last: YouTube may have refused another question during the wait.
-	if client.isResting() {
-		return node{}, ErrRefused
+	isTrial, err := client.refusals.begin(ctx)
+	if err != nil {
+		return node{}, err
 	}
+	answer, err := client.exchange(ctx, call, from, question)
+	client.refusals.end(isTrial, err)
+	return answer, err
+}
 
+func (client *Client) exchange(ctx context.Context, call string, from place, question map[string]any) (node, error) {
 	response, err := client.send(ctx, call, from, question)
 	if err != nil {
 		return node{}, err
@@ -89,7 +89,6 @@ func (client *Client) ask(ctx context.Context, call string, from place, question
 	switch response.StatusCode {
 	case http.StatusOK:
 	case http.StatusTooManyRequests, http.StatusForbidden:
-		client.rest()
 		return node{}, ErrRefused
 	case http.StatusBadRequest, http.StatusNotFound:
 		return node{}, ErrNotFound
@@ -136,19 +135,6 @@ func (client *Client) browse(ctx context.Context, from place, id, parameters str
 		question["params"] = parameters
 	}
 	return client.ask(ctx, "browse", from, question)
-}
-
-func (client *Client) isResting() bool {
-	client.mutex.Lock()
-	defer client.mutex.Unlock()
-	return time.Now().Before(client.restingUntil)
-}
-
-func (client *Client) rest() {
-	client.mutex.Lock()
-	defer client.mutex.Unlock()
-	client.restingUntil = time.Now().Add(restAfterRefusal)
-	slog.Warn("YouTube Music refuses to answer, so it is left alone for a while", "until", client.restingUntil)
 }
 
 func orDefault(value, fallback string) string {

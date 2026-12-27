@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/maya-kernel/reedwing/internal/music"
 )
@@ -323,9 +324,11 @@ func mapValues(values map[string]string) func(func(string) bool) {
 
 func TestARefusalStopsTheQuestions(t *testing.T) {
 	asked := 0
+	status := http.StatusTooManyRequests
 	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, _ *http.Request) {
 		asked++
-		writer.WriteHeader(http.StatusTooManyRequests)
+		writer.WriteHeader(status)
+		io.WriteString(writer, "{}")
 	}))
 	defer server.Close()
 
@@ -336,6 +339,17 @@ func TestARefusalStopsTheQuestions(t *testing.T) {
 		}
 	}
 	if asked != 1 {
+		t.Errorf("YouTube was asked %d times", asked)
+	}
+
+	status = http.StatusOK
+	client.refusals.restsUntil = time.Now()
+	for range 2 {
+		if _, err := client.Suggest(t.Context(), "words", ""); err != nil {
+			t.Errorf("got %v after the rest", err)
+		}
+	}
+	if asked != 3 {
 		t.Errorf("YouTube was asked %d times", asked)
 	}
 }

@@ -259,7 +259,7 @@ func answer(writer http.ResponseWriter, value any, err error) {
 	case errors.Is(err, ytmusic.ErrNotFound):
 		writeNotFound(writer)
 	case errors.Is(err, ytmusic.ErrRefused):
-		writeBusy(writer, "This isn't answering right now. Try again in a few minutes.")
+		writeBusy(writer, "This isn't answering right now. Try again later.")
 	case errors.Is(err, catalogue.ErrQuestion):
 		reply.Error(writer, http.StatusBadRequest, "invalid_song", "Say which song, artist, album or playlist.")
 	default:
