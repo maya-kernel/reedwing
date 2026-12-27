@@ -199,7 +199,7 @@ episode's `id` works wherever a song's does.
 
 ## `GET /v1/stations`
 
-Live radio, as `{"stations": []}`, the most popular first. Takes `q` for a name, or `country`
+Live radio, as `{"stations": []}`, popular broadcasters first. Takes `q` for a name, or `country`
 for that country's stations.
 
 ## `GET /v1/home`

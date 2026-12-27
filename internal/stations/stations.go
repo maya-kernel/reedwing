@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/maya-kernel/reedwing/internal/hls"
 	"github.com/maya-kernel/reedwing/internal/kept"
 	"github.com/maya-kernel/reedwing/internal/music"
 )
@@ -23,8 +24,10 @@ const (
 	defaultAddress = "https://all.api.radio-browser.info"
 	userAgent      = "music-addon"
 
-	idPrefix  = "st-"
-	maxFound  = 60
+	idPrefix = "st-"
+	maxFound = 60
+	// The directory's own order is by clicks alone; see rank.
+	maxRanked = 400
 	maxTags   = 3
 	listsLast = time.Hour
 
@@ -40,6 +43,12 @@ var uuidPattern = regexp.MustCompile(`^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}
 
 // Every player can play these as one endless file.
 var playableCodecs = map[string]bool{"MP3": true, "AAC": true, "AAC+": true}
+
+// The directory often can't tell for a station that sends pieces.
+const (
+	unknownCodec = "UNKNOWN"
+	pictureCodec = ",H.264"
+)
 
 // Client is safe for concurrent use.
 type Client struct {
@@ -73,10 +82,11 @@ type entry struct {
 	Favicon     string `json:"favicon"`
 	CountryCode string `json:"countrycode"`
 	Tags        string `json:"tags"`
+	Clicks      int    `json:"clickcount"`
 }
 
 // Find returns stations with a name like text, or a country's most popular ones when
-// there is no text. The most popular come first.
+// there is no text. Popular broadcasters come first.
 func (client *Client) Find(ctx context.Context, text, country string) ([]music.Station, error) {
 	text = strings.ToLower(strings.TrimSpace(text))
 	return client.lists.Get(ctx, text+"\n"+country, func(ctx context.Context) ([]music.Station, error) {
@@ -84,8 +94,7 @@ func (client *Client) Find(ctx context.Context, text, country string) ([]music.S
 			"order":      {"clickcount"},
 			"reverse":    {"true"},
 			"hidebroken": {"true"},
-			// Some are left out below.
-			"limit": {strconv.Itoa(2 * maxFound)},
+			"limit":      {strconv.Itoa(maxRanked)},
 		}
 		if text != "" {
 			wishes.Set("name", text)
@@ -97,7 +106,7 @@ func (client *Client) Find(ctx context.Context, text, country string) ([]music.S
 		if err := client.ask(ctx, "/json/stations/search?"+wishes.Encode(), &entries); err != nil {
 			return nil, err
 		}
-		return stationsFrom(entries), nil
+		return stationsFrom(rank(entries)), nil
 	})
 }
 
@@ -105,11 +114,11 @@ func stationsFrom(entries []entry) []music.Station {
 	stations := []music.Station{}
 	seen := map[string]bool{}
 	for _, entry := range entries {
-		name := strings.TrimSpace(entry.Name)
-		if name == "" || seen[entry.URL] || entry.IsHLS != 0 || !playableCodecs[entry.Codec] || !uuidPattern.MatchString(entry.UUID) {
+		name, key := strings.TrimSpace(entry.Name), nameKey(entry.Name)
+		if key == "" || seen[key] || seen[entry.URL] || !isPlayable(entry) || !uuidPattern.MatchString(entry.UUID) {
 			continue
 		}
-		seen[entry.URL] = true
+		seen[key], seen[entry.URL] = true, true
 		stations = append(stations, music.Station{
 			ID:         idPrefix + entry.UUID,
 			Name:       name,
@@ -122,6 +131,14 @@ func stationsFrom(entries []entry) []music.Station {
 		}
 	}
 	return stations
+}
+
+func isPlayable(entry entry) bool {
+	if entry.IsHLS == 0 {
+		return playableCodecs[entry.Codec]
+	}
+	codec := strings.TrimSuffix(entry.Codec, pictureCodec)
+	return playableCodecs[codec] || codec == unknownCodec
 }
 
 func firstTags(list string) []string {
@@ -176,12 +193,30 @@ func (client *Client) Open(ctx context.Context, uuid string) (Broadcast, error) 
 	if err != nil {
 		return Broadcast{}, err
 	}
+	if response.StatusCode == http.StatusOK && isPlaylist(response) {
+		response.Body.Close()
+		return client.openPieces(ctx, station.URL)
+	}
 	contentType, isAudio := audioType(response.Header.Get("Content-Type"))
 	if response.StatusCode != http.StatusOK || !isAudio {
 		response.Body.Close()
 		return Broadcast{}, fmt.Errorf("the station answered %d with %q", response.StatusCode, response.Header.Get("Content-Type"))
 	}
 	return Broadcast{ReadCloser: response.Body, ContentType: contentType}, nil
+}
+
+func (client *Client) openPieces(ctx context.Context, address string) (Broadcast, error) {
+	stream, err := hls.Open(ctx, client.radio, userAgent, address)
+	if err != nil {
+		return Broadcast{}, err
+	}
+	return Broadcast{ReadCloser: stream, ContentType: stream.ContentType}, nil
+}
+
+// isPlaylist goes by the name too, as some stations call their playlist plain text.
+func isPlaylist(response *http.Response) bool {
+	contentType := strings.ToLower(response.Header.Get("Content-Type"))
+	return strings.Contains(contentType, "mpegurl") || strings.HasSuffix(response.Request.URL.Path, ".m3u8")
 }
 
 // audioType tidies the many names stations use for two formats.

@@ -14,7 +14,8 @@ const (
 		{"stationuuid": "` + uuid + `", "name": " Example FM ", "url_resolved": "http://a", "codec": "MP3", "hls": 0,
 		 "favicon": "https://example.com/logo.png", "countrycode": "IN", "tags": "pop,hits,,news,talk"},
 		{"stationuuid": "` + uuid + `", "name": "The same again", "url_resolved": "http://a", "codec": "MP3", "hls": 0},
-		{"stationuuid": "` + uuid + `", "name": "In pieces", "url_resolved": "http://b", "codec": "AAC", "hls": 1},
+		{"stationuuid": "` + uuid + `", "name": "example fm (128k)", "url_resolved": "http://e", "codec": "MP3", "hls": 0},
+		{"stationuuid": "` + uuid + `", "name": "In pieces", "url_resolved": "http://b", "codec": "AAC,H.264", "hls": 1},
 		{"stationuuid": "` + uuid + `", "name": "Another format", "url_resolved": "http://c", "codec": "FLAC", "hls": 0},
 		{"stationuuid": "../url", "name": "Not an id", "url_resolved": "http://d", "codec": "MP3", "hls": 0}
 	]`
@@ -30,7 +31,7 @@ func TestOnlyPlayableStationsAreListed(t *testing.T) {
 	defer server.Close()
 
 	stations, err := newClient(server.URL, http.DefaultClient).Find(t.Context(), "", "IN")
-	if err != nil || len(stations) != 1 {
+	if err != nil || len(stations) != 2 || stations[1].Name != "In pieces" {
 		t.Fatalf("got %+v, %v", stations, err)
 	}
 	station := stations[0]
