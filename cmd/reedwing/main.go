@@ -17,7 +17,7 @@ import (
 )
 
 const (
-	version           = "0.6.2"
+	version           = "0.7.0"
 	readHeaderTimeout = 10 * time.Second
 	// Longer than proxies keep an unused connection, so they never pick one that just closed.
 	idleTimeout     = 3 * time.Minute
