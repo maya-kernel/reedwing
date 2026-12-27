@@ -168,6 +168,9 @@ var calls = map[string]string{
 	"/admin/outside/tunnel?again":   http.MethodDelete,
 	"/admin/outside/check":          http.MethodPost,
 	"/admin/outside/address":        http.MethodDelete,
+	"/admin/outside/page":           http.MethodPost,
+	"/admin/outside/page?again":     http.MethodPut,
+	"/admin/outside/page?off":       http.MethodDelete,
 }
 
 func TestEveryCallNeedsASession(t *testing.T) {

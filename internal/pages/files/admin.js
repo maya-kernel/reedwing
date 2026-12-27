@@ -1,5 +1,6 @@
 import { copyText, send, showBriefly, showLasting } from "/assets/api.js";
 import { abilityNames } from "/assets/names.js";
+import { listenToOutsidePage, showOutsidePage } from "/assets/outside-page.js";
 import { listenToOutside, showOutside } from "/assets/outside.js";
 import { listenToTidal, showTidal } from "/assets/tidal.js";
 import { listenToYouTube, showYouTube } from "/assets/youtube.js";
@@ -44,6 +45,7 @@ function start() {
   listenToYouTube(change, refresh);
   listenToTidal(change, refresh);
   listenToOutside(change, refresh);
+  listenToOutsidePage(change, refresh);
   settingsForm.addEventListener("change", saveSettings);
   settingsForm.addEventListener("submit", (event) => event.preventDefault());
 
@@ -69,9 +71,9 @@ async function signIn(event) {
 }
 
 async function enter(form, address) {
-  const { userName, password } = form.elements;
+  const { userName, password, code } = form.elements;
   try {
-    await send("POST", address, { body: { userName: userName.value, password: password.value } });
+    await send("POST", address, { body: { userName: userName.value, password: password.value, code: code?.value } });
   } catch (error) {
     showProblem(form, error.message);
     return;
@@ -108,7 +110,8 @@ async function refresh() {
   } catch (error) {
     if (error.code === "no_account") {
       showForm(createAccountForm);
-    } else if (error.code === "signed_out") {
+    } else if (error.code === "signed_out" || error.code === "signed_out_outside") {
+      askForCode(error.code === "signed_out_outside");
       showForm(signInForm);
     } else {
       showOffline(error.message);
@@ -125,6 +128,12 @@ function showForm(form) {
   dashboard.hidden = true;
   form.hidden = false;
   if (wasHidden) form.elements.userName.focus();
+}
+
+// Signing in from outside takes more than the password.
+function askForCode(isNeeded) {
+  element("#sign-in-code").hidden = !isNeeded;
+  signInForm.elements.code.required = isNeeded;
 }
 
 function hideForms() {
@@ -155,6 +164,7 @@ function show() {
   showYouTube(state);
   showTidal(state, change);
   showOutside(state, refresh);
+  showOutsidePage(state);
   showSettings();
 }
 

@@ -1,15 +1,13 @@
-// Package admin is the page for the person who runs Reedwing. It only answers at home. Other
-// people there can open it too, so all its calls need the account.
+// Package admin is the page for the person who runs Reedwing. It answers at home, and at the
+// host's own domain when the host switches that on. Others can open it too, so all its calls
+// need the account.
 package admin
 
 import (
 	"context"
 	"errors"
 	"log/slog"
-	"net"
 	"net/http"
-	"net/netip"
-	"strings"
 	"sync"
 	"time"
 
@@ -33,6 +31,12 @@ const (
 	bytesPerMegabyte  = 1 << 20
 	maxWrongSignIns   = 10
 	wrongSignInPeriod = time.Minute
+
+	// These are for each visitor from outside. An open page asks for its state 12 times a minute.
+	maxOutsideRequests   = 180
+	outsideRequestPeriod = time.Minute
+	maxOutsideSignIns    = 5
+	outsideSignInPeriod  = 15 * time.Minute
 )
 
 // Checkup looks after the helpers.
@@ -70,24 +74,31 @@ type admin struct {
 	// One sign-in is checked at a time, so many at once can't get past the limit.
 	signingIn    sync.Mutex
 	wrongSignIns *throttle.Throttle
+
+	outsideRequests *throttle.Visitors
+	outsideSignIns  *throttle.Visitors
+	outsideSetup    outsideSetup
 }
 
 // AddRoutes serves the page at / and its calls under /admin/.
 func AddRoutes(mux *http.ServeMux, options Options) {
 	admin := &admin{
-		options:      options,
-		sessions:     newSessions(),
-		wrongSignIns: throttle.New(maxWrongSignIns, wrongSignInPeriod),
+		options:         options,
+		sessions:        newSessions(),
+		wrongSignIns:    throttle.New(maxWrongSignIns, wrongSignInPeriod),
+		outsideRequests: throttle.NewVisitors(maxOutsideRequests, outsideRequestPeriod),
+		outsideSignIns:  throttle.NewVisitors(maxOutsideSignIns, outsideSignInPeriod),
 	}
 
 	// Refuses changes that another website asks the browser to make.
 	protection := http.NewCrossOriginProtection()
 	handle := func(pattern string, handler http.HandlerFunc) {
-		mux.Handle(pattern, protection.Handler(onlyAtHome(handler)))
+		mux.Handle(pattern, admin.guard(protection.Handler(handler)))
 	}
 
-	mux.HandleFunc("GET /{$}", showPage)
-	handle("POST /admin/account", admin.createAccount)
+	mux.HandleFunc("GET /{$}", showStartPage)
+	handle("GET /admin", pages.Admin)
+	handle("POST /admin/account", onlyAtHome(admin.createAccount))
 	handle("POST /admin/session", admin.signIn)
 	handle("DELETE /admin/session", admin.signOut)
 	handle("GET /admin/state", admin.requireSession(admin.state))
@@ -99,108 +110,18 @@ func AddRoutes(mux *http.ServeMux, options Options) {
 	handle("POST /admin/update", admin.requireSession(admin.update))
 	handle("POST /admin/youtube/lavalink", admin.requireSession(admin.startLogin))
 	handle("DELETE /admin/youtube/lavalink", admin.requireSession(admin.endLogin))
-	handle("PUT /admin/youtube/cookies", admin.requireSession(admin.saveCookies))
+	handle("PUT /admin/youtube/cookies", onlyAtHome(admin.requireSession(admin.saveCookies)))
 	handle("DELETE /admin/youtube/cookies", admin.requireSession(admin.removeCookies))
 	handle("POST /admin/tidal", admin.requireSession(admin.signInToTidal))
 	handle("DELETE /admin/tidal", admin.requireSession(admin.signOutOfTidal))
-	handle("PUT /admin/outside/mode", admin.requireSession(admin.chooseWayIn))
-	handle("PUT /admin/outside/tunnel", admin.requireSession(admin.saveTunnel))
-	handle("DELETE /admin/outside/tunnel", admin.requireSession(admin.removeTunnel))
-	handle("POST /admin/outside/check", admin.requireSession(admin.checkAddress))
-	handle("DELETE /admin/outside/address", admin.requireSession(admin.forgetAddress))
-}
-
-// showPage gives visitors from outside the page for making links instead.
-func showPage(writer http.ResponseWriter, request *http.Request) {
-	if !outside.IsFromHome(request) {
-		pages.Public(writer, request)
-		return
-	}
-	pages.Admin(writer, request)
-}
-
-// onlyAtHome answers visitors from outside as if there was nothing.
-func onlyAtHome(next http.HandlerFunc) http.HandlerFunc {
-	return func(writer http.ResponseWriter, request *http.Request) {
-		if !outside.IsFromHome(request) {
-			reply.Error(writer, http.StatusNotFound, "not_found", "There is nothing here.")
-			return
-		}
-		next(writer, request)
-	}
-}
-
-func (admin *admin) requireSession(next http.HandlerFunc) http.HandlerFunc {
-	return func(writer http.ResponseWriter, request *http.Request) {
-		if !admin.options.Account.exists() {
-			reply.Error(writer, http.StatusUnauthorized, "no_account", "Create the account first.")
-			return
-		}
-		if !admin.sessions.isSignedIn(request) {
-			reply.Error(writer, http.StatusUnauthorized, "signed_out", "Sign in first.")
-			return
-		}
-		next(writer, request)
-	}
-}
-
-type credentials struct {
-	UserName string `json:"userName"`
-	Password string `json:"password"`
-}
-
-func (admin *admin) createAccount(writer http.ResponseWriter, request *http.Request) {
-	if !isDirectAddress(request.Host) {
-		reply.Error(writer, http.StatusForbidden, "wrong_address",
-			"Open this page at localhost or an IP address to create the account.")
-		return
-	}
-	var wanted credentials
-	if !reply.Read(writer, request, &wanted) {
-		return
-	}
-	if err := admin.options.Account.create(wanted.UserName, wanted.Password); err != nil {
-		writeOutcome(writer, err)
-		return
-	}
-	admin.sessions.start(writer, request)
-	writer.WriteHeader(http.StatusNoContent)
-}
-
-// isDirectAddress refuses names. Another website could point its own name at this
-// computer and so create the account before the host does.
-func isDirectAddress(host string) bool {
-	if name, _, err := net.SplitHostPort(host); err == nil {
-		host = name
-	}
-	_, err := netip.ParseAddr(strings.Trim(host, "[]"))
-	return err == nil || host == "localhost"
-}
-
-func (admin *admin) signIn(writer http.ResponseWriter, request *http.Request) {
-	var given credentials
-	if !reply.Read(writer, request, &given) {
-		return
-	}
-
-	admin.signingIn.Lock()
-	defer admin.signingIn.Unlock()
-	if admin.wrongSignIns.IsBlocked() {
-		reply.Error(writer, http.StatusTooManyRequests, "slow_down", "Too many wrong tries. Try again in a minute.")
-		return
-	}
-	if !admin.options.Account.isRight(given.UserName, given.Password) {
-		admin.wrongSignIns.Mistake()
-		reply.Error(writer, http.StatusForbidden, "wrong_sign_in", "The user name or password is wrong.")
-		return
-	}
-	admin.sessions.start(writer, request)
-	writer.WriteHeader(http.StatusNoContent)
-}
-
-func (admin *admin) signOut(writer http.ResponseWriter, request *http.Request) {
-	admin.sessions.end(writer, request)
-	writer.WriteHeader(http.StatusNoContent)
+	handle("PUT /admin/outside/mode", onlyAtHome(admin.requireSession(admin.chooseWayIn)))
+	handle("PUT /admin/outside/tunnel", onlyAtHome(admin.requireSession(admin.saveTunnel)))
+	handle("DELETE /admin/outside/tunnel", onlyAtHome(admin.requireSession(admin.removeTunnel)))
+	handle("POST /admin/outside/check", onlyAtHome(admin.requireSession(admin.checkAddress)))
+	handle("DELETE /admin/outside/address", onlyAtHome(admin.requireSession(admin.forgetAddress)))
+	handle("POST /admin/outside/page", onlyAtHome(admin.requireSession(admin.prepareOutsidePage)))
+	handle("PUT /admin/outside/page", onlyAtHome(admin.requireSession(admin.openOutsidePage)))
+	handle("DELETE /admin/outside/page", onlyAtHome(admin.requireSession(admin.closeOutsidePage)))
 }
 
 // linkRow leaves out the hash of the key, which the page has no use for.
@@ -243,6 +164,9 @@ func (admin *admin) state(writer http.ResponseWriter, request *http.Request) {
 		"cookies":   admin.options.Cookies.State(),
 		"tidal":     admin.options.Tidal.State(),
 		"outside":   admin.options.Outside.State(),
+		// The page leaves out what doesn't work from outside.
+		"isAtHome":      outside.IsFromHome(request),
+		"isOpenOutside": admin.isOpenOutside(),
 	})
 }
 

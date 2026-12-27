@@ -26,10 +26,11 @@ const (
 const secretBytes = 32
 
 var (
-	ErrMode     = errors.New("there is no such way in")
-	ErrToken    = errors.New("there is no tunnel token in the text")
-	ErrOff      = errors.New("no way in is chosen")
-	ErrChecking = errors.New("a check is already running")
+	ErrMode      = errors.New("there is no such way in")
+	ErrToken     = errors.New("there is no tunnel token in the text")
+	ErrOff       = errors.New("no way in is chosen")
+	ErrNoAddress = errors.New("no address is checked")
+	ErrChecking  = errors.New("a check is already running")
 )
 
 // kept is what stays when Reedwing stops.
@@ -141,6 +142,12 @@ func (access *Access) State() State {
 	}
 }
 
+// Address returns the checked address of the chosen way in, or nothing.
+func (access *Access) Address() string {
+	current := access.current()
+	return current.Addresses[current.Mode]
+}
+
 // Choose picks a way in. The one left keeps its address, and the tunnel its token.
 func (access *Access) Choose(mode Mode) error {
 	if mode != ModeOff && mode != ModeTunnel && mode != ModeProxy {
@@ -220,6 +227,25 @@ func (access *Access) Check(ctx context.Context, typed string) (message string, 
 		}
 		next.Addresses[before.Mode] = origin
 	})
+}
+
+// CheckPrivacy asks for this Reedwing at its own address once more. The message says why the
+// admin page can't be opened there, or is empty.
+func (access *Access) CheckPrivacy(ctx context.Context) (address, message string, err error) {
+	before, err := access.startCheck()
+	if err != nil {
+		return "", "", err
+	}
+	defer access.endCheck()
+
+	address = before.Addresses[before.Mode]
+	if address == "" {
+		return "", "", ErrNoAddress
+	}
+	if problem := access.askForPrivacy(ctx, address); problem != "" {
+		return address, access.explain(problem), nil
+	}
+	return address, "", nil
 }
 
 func (access *Access) startCheck() (kept, error) {

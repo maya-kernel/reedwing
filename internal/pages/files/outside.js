@@ -27,6 +27,7 @@ let connectingTimer;
 const copies = {
   address: () => access.address,
   linkPage: () => linkPage(),
+  adminPage: () => adminPage(),
   service: () => service(),
   snippet: () => snippet(),
 };
@@ -181,6 +182,7 @@ function show() {
   element("#outside-address").hidden = !isWorking;
   element("#address-text").textContent = access.address;
   element("#link-page-text").textContent = linkPage();
+  element("#outside-page-text").textContent = adminPage();
 
   showSteps(isWorking);
   showTunnelSteps();
@@ -299,6 +301,7 @@ function upstream() {
 const chosen = (name) => element(`#outside [name=${name}]:checked`).value;
 const service = () => `http://localhost:${access.port}`;
 const linkPage = () => `${access.address}/configure`;
+const adminPage = () => `${access.address}/admin`;
 const withoutScheme = (address) => address.replace(/^https?:\/\//i, "");
 const domain = () => withoutScheme(typedDomain.trim()).replace(/[/?#].*$/, "").toLowerCase();
 
@@ -312,7 +315,7 @@ async function copy(button) {
   }
 }
 
-function askToConfirm({ title, text, action, onConfirm }) {
+export function askToConfirm({ title, text, action, onConfirm }) {
   const button = confirmDialog.querySelector(".danger");
   confirmDialog.querySelector("h2").textContent = title;
   confirmDialog.querySelector("p").textContent = text;

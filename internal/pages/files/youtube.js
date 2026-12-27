@@ -64,6 +64,7 @@ export function showYouTube(newState) {
   const loginStatus = loginProblem ? { words: loginProblem, look: "warning" } : statusOf(login);
   showPart("#login", login, loginStatus);
   showPart("#cookies", cookies, statusOf(cookies));
+  if (!state.isAtHome) element("#cookies .sign-in").hidden = true;
 
   const signIn = element("#login .sign-in");
   if (signIn.dataset.busy !== "true") signIn.textContent = login.code ? "Show code" : "Sign in";

@@ -50,6 +50,8 @@ const (
 	problemOtherServer problem = "other server"
 	problemRedirect    problem = "redirect"
 	problemHidden      problem = "hidden visitors"
+	problemNoHTTPS     problem = "no https"
+	problemNotPrivate  problem = "not private"
 )
 
 var (
@@ -79,6 +81,7 @@ func (access *Access) AnswerCheck(writer http.ResponseWriter, request *http.Requ
 	reply.JSON(writer, http.StatusOK, checkAnswer{
 		Proof:       access.sign(text),
 		IsForwarded: isForwarded(request),
+		IsPrivate:   access.IsPrivateVisit(request),
 	})
 }
 
@@ -87,6 +90,8 @@ type checkAnswer struct {
 	// IsForwarded tells visitors of this address from people at home. Without it, anyone who
 	// makes up a home address as the host would get the admin page.
 	IsForwarded bool `json:"isForwarded"`
+	// IsPrivate says whether the admin page could trust a visit like this one.
+	IsPrivate bool `json:"isPrivate"`
 }
 
 func (access *Access) sign(text string) string {
@@ -97,36 +102,53 @@ func (access *Access) sign(text string) string {
 
 // ask returns what is wrong with an address, or nothing.
 func (access *Access) ask(ctx context.Context, origin string) problem {
+	_, problem := access.readAnswer(ctx, origin)
+	return problem
+}
+
+// askForPrivacy returns why the admin page can't be opened at an address, or nothing.
+func (access *Access) askForPrivacy(ctx context.Context, origin string) problem {
+	if !strings.HasPrefix(origin, "https://") {
+		return problemNoHTTPS
+	}
+	answer, problem := access.readAnswer(ctx, origin)
+	if problem == "" && !answer.IsPrivate {
+		return problemNotPrivate
+	}
+	return problem
+}
+
+func (access *Access) readAnswer(ctx context.Context, origin string) (checkAnswer, problem) {
 	text := rand.Text()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+checkPath+text, nil)
 	if err != nil {
-		return problemAddress
+		return checkAnswer{}, problemAddress
 	}
 	request.Header.Set("User-Agent", "Reedwing")
 	response, err := access.client.Do(request)
 	if err != nil {
-		return connectionProblem(err)
+		return checkAnswer{}, connectionProblem(err)
 	}
 	defer response.Body.Close()
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, maxAnswerBytes))
 	if err != nil {
-		return problemUnreachable
+		return checkAnswer{}, problemUnreachable
 	}
 	if problem := statusProblem(response, body); problem != "" {
-		return problem
+		return checkAnswer{}, problem
 	}
 	var answer checkAnswer
 	if err := json.Unmarshal(body, &answer); err != nil {
-		return problemOtherServer
+		return checkAnswer{}, problemOtherServer
 	}
 	if !hmac.Equal([]byte(answer.Proof), []byte(access.sign(text))) {
-		return problemOtherServer
+		return checkAnswer{}, problemOtherServer
 	}
 	if !answer.IsForwarded {
-		return problemHidden
+		return checkAnswer{}, problemHidden
 	}
-	return ""
+	return answer, ""
 }
 
 func connectionProblem(err error) problem {
@@ -183,6 +205,10 @@ func (access *Access) explain(problem problem) string {
 		return "That address redirects somewhere else. Enter the address that opens Reedwing itself."
 	case problemHidden:
 		return "The domain works, but its proxy hides that visitors come from outside, so they could open this page. Let it send the X-Forwarded-For header, then check again."
+	case problemNoHTTPS:
+		return "The admin page needs an address with HTTPS. Change your address to one that starts with https://, then try again."
+	case problemNotPrivate:
+		return "Your proxy doesn't say that visitors use HTTPS. Let it pass on the Host header and send X-Forwarded-Proto, then try again."
 	default:
 		return "Nothing answered at that domain. Check that it points at this computer and that the router forwards ports 80 and 443."
 	}

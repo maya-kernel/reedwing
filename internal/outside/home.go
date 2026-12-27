@@ -16,7 +16,7 @@ var proxyHeaders = []string{
 }
 
 // IsFromHome says whether a request came straight to this computer, at an address that only
-// works at home. The admin page answers no others.
+// works at home. The admin page answers others only when the host lets it.
 func IsFromHome(request *http.Request) bool {
 	return !isForwarded(request) && isHomeName(hostName(request.Host))
 }

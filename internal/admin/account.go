@@ -8,10 +8,12 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"github.com/maya-kernel/reedwing/internal/jsonfile"
+	"github.com/maya-kernel/reedwing/internal/totp"
 )
 
 const (
@@ -34,12 +36,23 @@ type Account struct {
 	path  string
 	mutex sync.Mutex
 	saved savedAccount
+	// lastCodeStep belongs to the last code that was used. No code works twice.
+	lastCodeStep int64
 }
 
 type savedAccount struct {
 	UserName     string `json:"userName"`
 	Salt         []byte `json:"salt"`
 	PasswordHash []byte `json:"passwordHash"`
+	// Outside is missing while the page only opens at home.
+	Outside *outsideSignIn `json:"outside,omitempty"`
+}
+
+// outsideSignIn is what signing in from outside needs besides the password.
+type outsideSignIn struct {
+	// Address is the only one the page opens at. Another one has to be switched on again.
+	Address    string `json:"address"`
+	CodeSecret string `json:"codeSecret"`
 }
 
 // OpenAccount reads the file, which is missing until the account is created.
@@ -89,10 +102,55 @@ func (account *Account) create(userName, password string) error {
 func (account *Account) isRight(userName, password string) bool {
 	account.mutex.Lock()
 	defer account.mutex.Unlock()
+	return account.isRightPassword(userName, password)
+}
 
+// isRightFromOutside looks at the code first. Checking a password is slow on purpose, and
+// strangers without a code must not keep Reedwing busy with it.
+func (account *Account) isRightFromOutside(given credentials) bool {
+	account.mutex.Lock()
+	defer account.mutex.Unlock()
+
+	if account.saved.Outside == nil {
+		return false
+	}
+	step, isRight := totp.Step(account.saved.Outside.CodeSecret, given.Code, time.Now())
+	if !isRight || step <= account.lastCodeStep || !account.isRightPassword(given.UserName, given.Password) {
+		return false
+	}
+	account.lastCodeStep = step
+	return true
+}
+
+// outsideAddress is where the page opens from outside, or empty.
+func (account *Account) outsideAddress() string {
+	account.mutex.Lock()
+	defer account.mutex.Unlock()
+	if account.saved.Outside == nil {
+		return ""
+	}
+	return account.saved.Outside.Address
+}
+
+// setOutside opens the page at an address, or nowhere outside with nil.
+func (account *Account) setOutside(wanted *outsideSignIn) error {
+	account.mutex.Lock()
+	defer account.mutex.Unlock()
+
+	next := account.saved
+	next.Outside = wanted
+	if err := jsonfile.Write(account.path, next); err != nil {
+		return err
+	}
+	account.saved = next
+	return nil
+}
+
+// isRightPassword needs the mutex held.
+func (account *Account) isRightPassword(userName, password string) bool {
 	hash, err := hashPassword(password, account.saved.Salt)
-	isRightPassword := err == nil && subtle.ConstantTimeCompare(hash, account.saved.PasswordHash) == 1
-	return isRightPassword && strings.EqualFold(strings.TrimSpace(userName), account.saved.UserName)
+	isRight := err == nil && subtle.ConstantTimeCompare(hash, account.saved.PasswordHash) == 1
+	return isRight && strings.EqualFold(strings.TrimSpace(userName), account.saved.UserName)
 }
 
 func hashPassword(password string, salt []byte) ([]byte, error) {

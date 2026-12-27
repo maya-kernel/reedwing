@@ -58,6 +58,8 @@ func writeOutsideOutcome(writer http.ResponseWriter, err error) {
 			"That isn't a tunnel token. Copy the command or token from the tunnel's page in Cloudflare and paste it here.")
 	case errors.Is(err, outside.ErrOff):
 		reply.Error(writer, http.StatusConflict, "outside_off", "Choose how Reedwing is reached first.")
+	case errors.Is(err, outside.ErrNoAddress):
+		reply.Error(writer, http.StatusConflict, "no_address", "Check your address first.")
 	case errors.Is(err, outside.ErrChecking):
 		reply.Error(writer, http.StatusConflict, "checking", "A check is already running.")
 	default:

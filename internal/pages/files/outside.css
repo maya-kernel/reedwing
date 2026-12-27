@@ -103,6 +103,66 @@
   border-top: 1px solid var(--line);
 }
 
+#outside-page-setting {
+  border-top: 1px solid var(--line);
+}
+
+.outside-page-words small {
+  display: block;
+  color: var(--ink-quiet);
+  font-size: 13px;
+}
+
+.outside-page-words small.problem {
+  color: var(--danger);
+}
+
+#outside-page-setting .switch {
+  flex-shrink: 0;
+}
+
+.qr-code {
+  display: block;
+  width: 216px;
+  margin: 18px auto;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+}
+
+/* Black on white in both themes: not every app reads it the other way round. */
+.qr-code rect {
+  fill: #fff;
+}
+
+.qr-code path {
+  fill: #000;
+}
+
+#scan-code label span {
+  display: block;
+  margin: 18px 0 8px;
+  font-weight: 600;
+}
+
+#scan-code .secret {
+  color: var(--ink);
+  letter-spacing: 0;
+  user-select: all;
+}
+
+/* Only a phone or tablet has the app itself. */
+#scan-code .button {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  #scan-code .button {
+    display: flex;
+    margin-bottom: 14px;
+    color: inherit;
+  }
+}
+
 .outcome {
   color: var(--good);
   font-size: 14px;

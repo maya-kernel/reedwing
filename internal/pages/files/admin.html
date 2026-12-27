@@ -43,6 +43,10 @@
         <span>Password</span>
         <input type="password" name="password" autocomplete="current-password" required>
       </label>
+      <label id="sign-in-code" hidden>
+        <span>Code from your authenticator app</span>
+        <input type="text" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7">
+      </label>
       <p class="problem" role="alert" hidden></p>
       <button class="main">Sign in</button>
     </form>
@@ -166,7 +170,7 @@
         <header>
           <div class="account-part"><h2>Outside access</h2> <small role="status"></small></div>
         </header>
-        <p class="hint">Reach Reedwing from anywhere at your own domain, with HTTPS. This admin page still only opens at home.</p>
+        <p class="hint">Reach Reedwing from anywhere at your own domain, with HTTPS.</p>
 
         <div class="ways" role="radiogroup" aria-label="How Reedwing is reached">
           <label class="way">
@@ -192,6 +196,8 @@
             <dd><span class="mono" id="address-text"></span><button type="button" class="copy" data-copies="address"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button></dd>
             <dt>Link page</dt>
             <dd><span class="mono" id="link-page-text"></span><button type="button" class="copy" data-copies="linkPage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button></dd>
+            <dt class="outside-page" hidden>Admin page</dt>
+            <dd class="outside-page" hidden><span class="mono" id="outside-page-text"></span><button type="button" class="copy" data-copies="adminPage"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg><span aria-live="polite">Copy</span></button></dd>
           </dl>
           <p class="outcome" role="status" hidden></p>
           <div class="actions">
@@ -200,6 +206,14 @@
             <button type="button" class="main" id="check-again">Check again</button>
           </div>
         </div>
+
+        <label class="setting" id="outside-page-setting" hidden>
+          <span class="outside-page-words">
+            Open this admin page from outside
+            <small role="status"></small>
+          </span>
+          <input type="checkbox" class="switch" role="switch">
+        </label>
 
         <div id="outside-steps" hidden>
           <div class="steps-head">
@@ -444,6 +458,28 @@
       <button type="button" class="danger" id="cancel-tidal">Cancel</button>
       <a class="button main tidal-page" target="_blank" rel="noreferrer">Open page</a>
     </div>
+  </dialog>
+
+  <dialog id="scan-code">
+    <form>
+      <h2>Open this page from outside</h2>
+      <p>Scan this with an authenticator app on your phone, then enter the 6-digit code it shows.</p>
+      <svg class="qr-code" viewBox="-4 -4 45 45" role="img" aria-label="QR code for your authenticator app">
+        <rect x="-4" y="-4" width="45" height="45"/>
+        <path/>
+      </svg>
+      <a class="button">Open my authenticator app</a>
+      <p class="hint">Can't scan it? Enter this key in the app: <span class="code secret"></span></p>
+      <label>
+        <span>Code</span>
+        <input type="text" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required>
+      </label>
+      <p class="problem" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" class="cancel">Cancel</button>
+        <button class="main">Switch on</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="confirm-outside">
