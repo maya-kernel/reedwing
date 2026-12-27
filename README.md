@@ -130,11 +130,25 @@ admin page, and its music stops at once.
 ## Update it
 
 When songs stop playing, YouTube has usually changed something. Press **Update** on the
-admin page to get the newest yt-dlp. Reedwing plays a test song with it, and keeps the old
-version if that fails.
+admin page to get the newest yt-dlp, yt-cipher, Lavalink and its YouTube plugin. Reedwing
+plays a test song with each, and goes back to the old version if that fails. This takes a
+minute or two. Meanwhile songs can take about 10 seconds to start, and one that has only just
+started can stop.
 
-There are also scripts that build it into the container: `.\scripts\update.ps1` on Windows
-and `./scripts/update.sh` everywhere else.
+It also does this by itself once a week, when nobody is listening. Then it only takes
+versions that have been out for two days. You can switch this off under **Updates**.
+
+hifi-api, for Tidal, is only updated when you press the button while signed in.
+
+Reedwing itself gets new versions from here. Run this in its folder:
+
+```
+git pull
+docker compose up -d --build
+```
+
+There are also scripts that build the newest yt-dlp into the container:
+`.\scripts\update.ps1` on Windows and `./scripts/update.sh` everywhere else.
 
 ## Settings
 
@@ -145,6 +159,7 @@ These are on the admin page and work at once:
 | Address people use | `http://127.0.0.1:26800` | Where setup links lead while you use no domain |
 | People listening at once | 5 | Someone counts until five minutes after their last song has loaded |
 | Space for temporary songs | 2 GB | The songs unused for longest are deleted first |
+| Weekly updates | On | Keeps the programs Reedwing uses new, as described above |
 | What people can use | Everything | Switch off search, radio, downloads and more for all keys |
 
 The sliders next to an API key switch things on or off for that key alone.
