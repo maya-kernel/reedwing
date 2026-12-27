@@ -25,11 +25,14 @@ const (
 	userAgent      = "music-addon"
 
 	idPrefix = "st-"
-	maxFound = 60
+	maxNamed = 60
+	// Enough of a country for a player to sort by language or music.
+	maxInCountry = 400
 	// The directory's own order is by clicks alone; see rank.
-	maxRanked = 400
-	maxTags   = 3
-	listsLast = time.Hour
+	maxRanked    = 1000
+	maxTags      = 12
+	maxLanguages = 3
+	listsLast    = time.Hour
 
 	answerTimeout  = 10 * time.Second
 	maxAnswers     = 200
@@ -81,6 +84,7 @@ type entry struct {
 	IsHLS       int    `json:"hls"`
 	Favicon     string `json:"favicon"`
 	CountryCode string `json:"countrycode"`
+	Languages   string `json:"language"`
 	Tags        string `json:"tags"`
 	Clicks      int    `json:"clickcount"`
 }
@@ -96,8 +100,10 @@ func (client *Client) Find(ctx context.Context, text, country string) ([]music.S
 			"hidebroken": {"true"},
 			"limit":      {strconv.Itoa(maxRanked)},
 		}
+		limit := maxInCountry
 		if text != "" {
 			wishes.Set("name", text)
+			limit = maxNamed
 		} else if country != "" {
 			wishes.Set("countrycode", country)
 		}
@@ -106,27 +112,28 @@ func (client *Client) Find(ctx context.Context, text, country string) ([]music.S
 		if err := client.ask(ctx, "/json/stations/search?"+wishes.Encode(), &entries); err != nil {
 			return nil, err
 		}
-		return stationsFrom(rank(entries)), nil
+		return stationsFrom(rank(entries), limit), nil
 	})
 }
 
-func stationsFrom(entries []entry) []music.Station {
+func stationsFrom(entries []entry, limit int) []music.Station {
 	stations := []music.Station{}
 	seen := map[string]bool{}
 	for _, entry := range entries {
-		name, key := strings.TrimSpace(entry.Name), nameKey(entry.Name)
+		key := nameKey(entry.Name)
 		if key == "" || seen[key] || seen[entry.URL] || !isPlayable(entry) || !uuidPattern.MatchString(entry.UUID) {
 			continue
 		}
 		seen[key], seen[entry.URL] = true, true
 		stations = append(stations, music.Station{
 			ID:         idPrefix + entry.UUID,
-			Name:       name,
+			Name:       tidyName(entry.Name),
 			Country:    entry.CountryCode,
-			Tags:       firstTags(entry.Tags),
+			Languages:  firstOf(entry.Languages, maxLanguages),
+			Tags:       firstOf(entry.Tags, maxTags),
 			ArtworkURL: pictureFrom(entry.Favicon),
 		})
-		if len(stations) == maxFound {
+		if len(stations) == limit {
 			break
 		}
 	}
@@ -141,14 +148,15 @@ func isPlayable(entry entry) bool {
 	return playableCodecs[codec] || codec == unknownCodec
 }
 
-func firstTags(list string) []string {
-	var tags []string
-	for tag := range strings.SplitSeq(list, ",") {
-		if tag = strings.TrimSpace(tag); tag != "" && len(tags) < maxTags {
-			tags = append(tags, tag)
+// firstOf reads a list written with commas.
+func firstOf(list string, limit int) []string {
+	var words []string
+	for word := range strings.SplitSeq(list, ",") {
+		if word = strings.TrimSpace(word); word != "" && len(words) < limit {
+			words = append(words, word)
 		}
 	}
-	return tags
+	return words
 }
 
 func pictureFrom(address string) string {

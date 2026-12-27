@@ -12,7 +12,7 @@ const (
 	uuid = "960cf833-0601-11e8-ae97-52543be04c81"
 	list = `[
 		{"stationuuid": "` + uuid + `", "name": " Example FM ", "url_resolved": "http://a", "codec": "MP3", "hls": 0,
-		 "favicon": "https://example.com/logo.png", "countrycode": "IN", "tags": "pop,hits,,news,talk"},
+		 "favicon": "https://example.com/logo.png", "countrycode": "IN", "language": "hindi,english", "tags": "pop,hits,,news,talk"},
 		{"stationuuid": "` + uuid + `", "name": "The same again", "url_resolved": "http://a", "codec": "MP3", "hls": 0},
 		{"stationuuid": "` + uuid + `", "name": "example fm (128k)", "url_resolved": "http://e", "codec": "MP3", "hls": 0},
 		{"stationuuid": "` + uuid + `", "name": "In pieces", "url_resolved": "http://b", "codec": "AAC,H.264", "hls": 1},
@@ -35,7 +35,7 @@ func TestOnlyPlayableStationsAreListed(t *testing.T) {
 		t.Fatalf("got %+v, %v", stations, err)
 	}
 	station := stations[0]
-	if station.ID != "st-"+uuid || station.Name != "Example FM" || len(station.Tags) != 3 || station.ArtworkURL == "" {
+	if station.ID != "st-"+uuid || station.Name != "Example FM" || len(station.Tags) != 4 || len(station.Languages) != 2 || station.ArtworkURL == "" {
 		t.Errorf("got %+v", station)
 	}
 }

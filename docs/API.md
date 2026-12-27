@@ -200,7 +200,8 @@ episode's `id` works wherever a song's does.
 ## `GET /v1/stations`
 
 Live radio, as `{"stations": []}`, popular broadcasters first. Takes `q` for a name, or `country`
-for that country's stations.
+for up to 400 of that country's stations. `languages` and `tags` say what a station plays, in
+the directory's own words.
 
 ## `GET /v1/home`
 
@@ -315,7 +316,7 @@ Fields that aren't known are left out, except `id` and the title or name.
 | Playlist | `title`, `owner`, `songCount` |
 | Podcast | `title`, `author` |
 | Episode | `title`, `podcast`, `podcastId`, `description`, `publishedOn` (a day), `durationMs` |
-| Station | `name`, `country`, `tags` |
+| Station | `name`, `country`, `languages`, `tags` |
 
 `artistId` is the first artist's. An id only means something to the addon it came from.
 `artworkUrl` opens without a key. It is the largest picture there is: usually a square cover,

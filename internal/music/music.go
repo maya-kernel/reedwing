@@ -81,6 +81,7 @@ type Station struct {
 	ID         string   `json:"id"`
 	Name       string   `json:"name"`
 	Country    string   `json:"country,omitempty"`
+	Languages  []string `json:"languages,omitempty"`
 	Tags       []string `json:"tags,omitempty"`
 	ArtworkURL string   `json:"artworkUrl,omitempty"`
 }
