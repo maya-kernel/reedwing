@@ -1,9 +1,9 @@
-import { copyText, send, showBriefly, showLasting } from "/assets/api.js";
-import { abilityNames } from "/assets/names.js";
-import { listenToOutsidePage, showOutsidePage } from "/assets/outside-page.js";
-import { listenToOutside, showOutside } from "/assets/outside.js";
-import { listenToTidal, showTidal } from "/assets/tidal.js";
-import { listenToYouTube, showYouTube } from "/assets/youtube.js";
+import { copyText, send, showBriefly, showLasting } from "./api.js";
+import { abilityNames } from "./names.js";
+import { listenToOutsidePage, showOutsidePage } from "./outside-page.js";
+import { listenToOutside, showOutside } from "./outside.js";
+import { listenToTidal, showTidal } from "./tidal.js";
+import { listenToYouTube, showYouTube } from "./youtube.js";
 
 const refreshMs = 5000;
 const dayMs = 24 * 60 * 60 * 1000;

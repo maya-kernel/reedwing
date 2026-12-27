@@ -1,5 +1,5 @@
 // The part of the admin page about the host's own Tidal account.
-import { send, whileBusy } from "/assets/api.js";
+import { send, whileBusy } from "./api.js";
 
 const element = (selector) => document.querySelector(selector);
 const termsDialog = element("#tidal-terms");

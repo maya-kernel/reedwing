@@ -1,5 +1,5 @@
 // The part of the admin page about the host's own YouTube account.
-import { copyText, send, showBriefly, whileBusy } from "/assets/api.js";
+import { copyText, send, showBriefly, whileBusy } from "./api.js";
 
 const element = (selector) => document.querySelector(selector);
 const termsDialog = element("#youtube-terms");

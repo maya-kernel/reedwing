@@ -1,5 +1,5 @@
 // The part of the admin page about reaching Reedwing from outside.
-import { copyText, send, showBriefly, whileBusy } from "/assets/api.js";
+import { copyText, send, showBriefly, whileBusy } from "./api.js";
 
 const element = (selector) => document.querySelector(selector);
 const elements = (selector) => [...document.querySelectorAll(selector)];

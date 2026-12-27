@@ -1,4 +1,4 @@
-import { abilityNames } from "/assets/names.js";
+import { abilityNames } from "./names.js";
 
 const maxLanguages = 5;
 

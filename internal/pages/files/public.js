@@ -1,5 +1,5 @@
-import { copyText, send, showBriefly } from "/assets/api.js";
-import { readChoices, showChoices } from "/assets/choices.js";
+import { copyText, send, showBriefly } from "./api.js";
+import { readChoices, showChoices } from "./choices.js";
 
 const shownKeyLength = 6;
 

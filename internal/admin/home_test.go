@@ -3,7 +3,7 @@ package admin
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"regexp"
 	"testing"
 )
 
@@ -38,5 +38,6 @@ func TestVisitorsFromOutsideHaveNoAdminPage(t *testing.T) {
 
 // uses says whether an answer is the page that runs a script.
 func uses(page *httptest.ResponseRecorder, script string) bool {
-	return page.Code == http.StatusOK && strings.Contains(page.Body.String(), "/assets/"+script)
+	address := regexp.MustCompile(`"/assets/[0-9a-f]+/` + regexp.QuoteMeta(script) + `"`)
+	return page.Code == http.StatusOK && address.MatchString(page.Body.String())
 }

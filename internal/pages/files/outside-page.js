@@ -1,6 +1,6 @@
 // The switch that opens the admin page at the host's own domain.
-import { send, whileBusy } from "/assets/api.js";
-import { askToConfirm } from "/assets/outside.js";
+import { send, whileBusy } from "./api.js";
+import { askToConfirm } from "./outside.js";
 
 const element = (selector) => document.querySelector(selector);
 const setting = element("#outside-page-setting");
