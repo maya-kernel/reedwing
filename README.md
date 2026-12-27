@@ -107,9 +107,16 @@ to it. Setup links then use your domain by themselves.
 3. On the admin page, set **Address people use** to what they can open, such as
    `http://192.168.1.20:26800`.
 
-> [!NOTE]
-> The admin page only opens at home: at `localhost` or your computer's address in your
-> network. At your domain there is only the page for making links and what players need.
+**The admin page from anywhere.** It only opens at home, at `localhost` or your computer's
+address in your network, until you change that. Under **Outside access**, switch on **Open this
+admin page from outside** and scan the QR code with an authenticator app. The page then also
+opens at your domain with `/admin` behind it, and asks for your user name, your password and a
+code from the app.
+
+- Each visitor gets five tries in 15 minutes. Strangers who guess can't lock you out at home.
+- It needs HTTPS, and works only at the address you checked.
+- Creating the account, changing Outside access and adding cookies still only work at home.
+- Lost your phone? Switch it off and on again at home for a new QR code.
 
 Everyone picks their own sound quality, music languages and what their player gets, and can
 change that later by opening their link in a browser. Switch a key off or remove it on the
@@ -143,7 +150,7 @@ These are on the admin page and work at once:
 The sliders next to an API key switch things on or off for that key alone.
 
 Forgot your password? This removes the account, so you can create a new one. Links and
-settings stay.
+settings stay, and the admin page only opens at home again.
 
 ```
 docker compose exec reedwing rm /data/admin.json
