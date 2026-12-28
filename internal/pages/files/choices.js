@@ -2,14 +2,15 @@ import { abilityNames } from "./names.js";
 
 const maxLanguages = 5;
 
+// In the order a Home shows them.
 const categoryNames = {
   "new-songs": "New songs",
   "new-releases": "New albums",
   "biggest-hits": "Biggest hits",
   "popular-artists": "Popular artists",
+  countries: "Around the world",
   "top-songs": "Top songs",
   "genre-charts": "Genre charts",
-  countries: "Around the world",
 };
 
 const defaults = { sound: "best", places: "all", abilitiesOff: [], homeOff: [], languages: [], hideExplicit: false };
