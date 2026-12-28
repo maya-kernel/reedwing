@@ -41,7 +41,6 @@ func (server *server) addCatalogueRoutes(mux *http.ServeMux) {
 	handle("POST /v1/lyrics", ability.Lyrics, server.lyrics)
 	handle("GET /v1/podcasts", ability.Podcasts, server.popularPodcasts)
 	handle("GET /v1/podcasts/{id}", ability.Podcasts, server.podcast)
-	handle("GET /v1/stations", ability.Stations, server.findStations)
 }
 
 func (server *server) requireAbility(needed ability.Ability, next linkHandler) linkHandler {
@@ -205,17 +204,6 @@ func (server *server) podcast(writer http.ResponseWriter, request *http.Request,
 	}
 	page, err := server.options.Catalogue.Podcast(request.Context(), id, country(request))
 	answer(writer, page, err)
-}
-
-// findStations gives a country's popular stations when nothing is searched for.
-func (server *server) findStations(writer http.ResponseWriter, request *http.Request, _ links.Link) {
-	text := request.FormValue("q")
-	if len(text) > maxSearchLength {
-		reply.Error(writer, http.StatusBadRequest, "invalid_search", "Search for up to 300 characters.")
-		return
-	}
-	found, err := server.options.Stations.Find(request.Context(), text, country(request))
-	answer(writer, map[string]any{"stations": found}, err)
 }
 
 // allowed leaves out what a listener doesn't want to see.

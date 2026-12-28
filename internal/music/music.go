@@ -76,16 +76,6 @@ type Episode struct {
 	ArtworkURL  string `json:"artworkUrl,omitempty"`
 }
 
-// Station is a live radio station.
-type Station struct {
-	ID         string   `json:"id"`
-	Name       string   `json:"name"`
-	Country    string   `json:"country,omitempty"`
-	Languages  []string `json:"languages,omitempty"`
-	Tags       []string `json:"tags,omitempty"`
-	ArtworkURL string   `json:"artworkUrl,omitempty"`
-}
-
 // ArtistPage is everything about one artist.
 type ArtistPage struct {
 	Artist

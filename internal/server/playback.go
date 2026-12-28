@@ -3,8 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"io"
-	"log/slog"
 	"net/http"
 	"time"
 
@@ -14,11 +12,7 @@ import (
 	"github.com/maya-kernel/reedwing/internal/reply"
 	"github.com/maya-kernel/reedwing/internal/skips"
 	"github.com/maya-kernel/reedwing/internal/song"
-	"github.com/maya-kernel/reedwing/internal/stations"
 )
-
-// About half a second of radio, so what arrives is passed on quickly.
-const broadcastPieceBytes = 8 << 10
 
 func (server *server) addPlaybackRoutes(mux *http.ServeMux) {
 	mux.Handle("POST /v1/prepare/{id}", server.requireLink(server.prepare))
@@ -41,12 +35,6 @@ func (server *server) prepare(writer http.ResponseWriter, request *http.Request,
 }
 
 func (server *server) stream(writer http.ResponseWriter, request *http.Request, link links.Link) {
-	if station, isStation := stations.UUIDFromID(request.PathValue("id")); isStation {
-		server.requireAbility(ability.Stations, func(writer http.ResponseWriter, request *http.Request, link links.Link) {
-			server.broadcast(writer, request, link, station)
-		})(writer, request, link)
-		return
-	}
 	server.sendSong(writer, request, link, link.Sound(), server.options.Library.Play)
 }
 
@@ -86,39 +74,6 @@ func (server *server) sendSong(
 	headers.Set("ETag", `"`+stream.Version+`"`)
 	headers.Set("Cache-Control", "private, no-store")
 	http.ServeContent(writer, request, "", time.Time{}, stream)
-}
-
-// broadcast passes on a live station for as long as somebody listens.
-func (server *server) broadcast(writer http.ResponseWriter, request *http.Request, link links.Link, uuid string) {
-	ctx, done, isAllowed := server.startListening(writer, request, link)
-	if !isAllowed {
-		return
-	}
-	defer done()
-
-	station, err := server.options.Stations.Open(ctx, uuid)
-	if errors.Is(err, stations.ErrNotFound) {
-		writeUnknownSong(writer)
-		return
-	}
-	if err != nil {
-		slog.Warn("could not open a station", "station", uuid, "error", err)
-		reply.Error(writer, http.StatusBadGateway, "playback_failed", "This station doesn't answer right now.")
-		return
-	}
-	defer station.Close()
-
-	writer.Header().Set("Content-Type", station.ContentType)
-	writer.Header().Set("Cache-Control", "no-store")
-	writer.Header().Set("Accept-Ranges", "none")
-	controller := http.NewResponseController(writer)
-	piece := make([]byte, broadcastPieceBytes)
-	for {
-		count, readErr := io.ReadAtLeast(station, piece, len(piece))
-		if _, err := writer.Write(piece[:count]); err != nil || controller.Flush() != nil || readErr != nil {
-			return
-		}
-	}
 }
 
 // startListening answers for itself when too many people listen already.

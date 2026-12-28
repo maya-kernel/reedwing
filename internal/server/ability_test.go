@@ -112,7 +112,7 @@ func TestBadQuestionsAreExplained(t *testing.T) {
 		"/v1/podcasts/not-a-podcast":    http.StatusNotFound,
 		"/v1/skips/not-a-song":          http.StatusNotFound,
 		"/v1/download/not-a-song":       http.StatusNotFound,
-		"/v1/stream/st-not-a-station":   http.StatusNotFound,
+		"/v1/stream/not-a-song":         http.StatusNotFound,
 		"/v1/search?q=nobody+listening": http.StatusBadGateway,
 	} {
 		if answer := send(fixture.handler, http.MethodGet, address, "", bearer(key)); answer.Code != want {

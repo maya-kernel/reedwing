@@ -10,5 +10,4 @@ export const abilityNames = {
   download: "Downloads",
   skips: "Skip talking in videos",
   podcasts: "Podcasts",
-  stations: "Live radio",
 };

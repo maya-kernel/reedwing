@@ -19,7 +19,7 @@
 </div>
 
 - **More than playback.** Search, artist and album pages, charts, moods, radio, lyrics,
-  playlist import, podcasts and live stations.
+  playlist import and podcasts.
 - **One command to start.** Docker is the only thing you install.
 - **Quick.** The next song in your queue is ready before you need it.
 - **Jump anywhere in a song,** even while it is still loading.
@@ -32,7 +32,7 @@ Lavalink, yt-dlp and hifi-api.
 
 > [!CAUTION]
 > Read this before you start. It goes for every service Reedwing uses: YouTube, YouTube Music,
-> SoundCloud, Tidal, SponsorBlock and Radio Browser.
+> SoundCloud, Tidal and SponsorBlock.
 >
 > - **For your own personal, non-commercial listening only.** Don't sell access to it. It is not
 >   made for piracy, so don't use it to copy or pass on music, and only download what you are
@@ -279,8 +279,6 @@ flowchart LR
 - **SoundCloud** is only asked for songs YouTube doesn't seem to have.
 - [**SponsorBlock**](https://sponsor.ajay.app) knows which parts of a video aren't music. It
   gets only the start of a fingerprint of the video's id.
-- [**Radio Browser**](https://www.radio-browser.info) lists live stations. Reedwing passes
-  their sound on, so a station sees your server and not your listeners.
 
 Songs are kept in temporary files, which are deleted when space runs out and each time
 Reedwing starts. Songs that need an age check only play with

@@ -22,13 +22,12 @@ const (
 	Download Ability = "download"
 	Skips    Ability = "skips"
 	Podcasts Ability = "podcasts"
-	Stations Ability = "stations"
 )
 
 // ErrUnknown means there is no such ability.
 var ErrUnknown = errors.New("there is no such ability")
 
-var all = []Ability{Search, Pages, Radio, Home, Moods, Import, Lyrics, Download, Skips, Podcasts, Stations}
+var all = []Ability{Search, Pages, Radio, Home, Moods, Import, Lyrics, Download, Skips, Podcasts}
 
 // All returns every ability, in the order to show them.
 func All() []Ability {

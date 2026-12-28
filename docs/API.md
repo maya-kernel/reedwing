@@ -9,7 +9,7 @@ all an addon must do. Everything else is optional: the manifest says what there 
   [download](#get-v1downloadid), [skips](#get-v1skipsid)
 - Finding: [search](#get-v1search), [suggest](#get-v1suggest),
   [artists](#get-v1artistsid), [albums](#get-v1albumsid), [playlists](#get-v1playlistsid),
-  [podcasts](#get-v1podcasts), [stations](#get-v1stations)
+  [podcasts](#get-v1podcasts)
 - Browsing: [home](#get-v1home), [moods](#get-v1moods), [radio](#post-v1radio)
 - For the library: [import](#post-v1import), [lyrics](#post-v1lyrics)
 - [Songs, albums and the rest](#songs-albums-and-the-rest), [errors](#errors)
@@ -71,7 +71,6 @@ ignores names it doesn't know, and never makes the calls of one that isn't liste
 | `search` | `/v1/search`, `/v1/suggest` |
 | `pages` | `/v1/artists/{id}`, `/v1/albums/{id}`, `/v1/playlists/{id}` |
 | `podcasts` | `/v1/podcasts`, `/v1/podcasts/{id}`, and podcasts in a search |
-| `stations` | `/v1/stations` |
 | `home` | `/v1/home` |
 | `moods` | `/v1/moods`, `/v1/moods/{id}` |
 | `radio` | `/v1/radio` |
@@ -128,9 +127,6 @@ host allows lossless, `audio/flac`. An MP4 is whole, not fragmented, wherever th
 one, because some players can't play fragments. `Range` requests work at any point, also while the song is still loading. The
 `ETag` changes when the same song comes from another file, so send it back as `If-Range` to
 avoid joining two files.
-
-A live station arrives as `audio/mpeg` or `audio/aac`, without an end and without
-`Content-Length`. `Range` is ignored.
 
 ## `GET /v1/download/{id}`
 
@@ -196,12 +192,6 @@ Popular shows, as `{"podcasts": []}`. Takes `country`.
 
 A show with a `description` and its `episodes`, the newest first: up to about 200. An
 episode's `id` works wherever a song's does.
-
-## `GET /v1/stations`
-
-Live radio, as `{"stations": []}`, popular broadcasters first. Takes `q` for a name, or `country`
-for up to 400 of that country's stations. `languages` and `tags` say what a station plays, in
-the directory's own words.
 
 ## `GET /v1/home`
 
@@ -319,7 +309,6 @@ Fields that aren't known are left out, except `id` and the title or name.
 | Playlist | `title`, `owner`, `songCount` |
 | Podcast | `title`, `author` |
 | Episode | `title`, `podcast`, `podcastId`, `description`, `publishedOn` (a day), `durationMs` |
-| Station | `name`, `country`, `languages`, `tags` |
 
 `artistId` is the first artist's. An id only means something to the addon it came from.
 `artworkUrl` opens without a key. It is the largest picture there is: usually a square cover,

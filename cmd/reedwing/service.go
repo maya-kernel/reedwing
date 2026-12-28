@@ -23,7 +23,6 @@ import (
 	"github.com/maya-kernel/reedwing/internal/server"
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/skips"
-	"github.com/maya-kernel/reedwing/internal/stations"
 	"github.com/maya-kernel/reedwing/internal/tidal"
 	"github.com/maya-kernel/reedwing/internal/youtube"
 	"github.com/maya-kernel/reedwing/internal/ytdlp"
@@ -133,7 +132,6 @@ func openService(environment environment) (*service, error) {
 		Catalogue: catalogue.New(youTubeMusic, covers, listedSongs),
 		Skips:     skips.New(),
 		Lossless:  tidalSource,
-		Stations:  stations.New(),
 	})
 	admin.AddRoutes(mux, admin.Options{
 		Account:   account,

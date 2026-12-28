@@ -18,7 +18,6 @@ import (
 	"github.com/maya-kernel/reedwing/internal/settings"
 	"github.com/maya-kernel/reedwing/internal/skips"
 	"github.com/maya-kernel/reedwing/internal/song"
-	"github.com/maya-kernel/reedwing/internal/stations"
 )
 
 const (
@@ -47,7 +46,6 @@ type Options struct {
 	Catalogue *catalogue.Catalogue
 	Skips     *skips.Client
 	Lossless  Lossless
-	Stations  *stations.Client
 }
 
 type server struct {
