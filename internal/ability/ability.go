@@ -4,6 +4,7 @@ package ability
 
 import (
 	"errors"
+	"maps"
 	"slices"
 )
 
@@ -44,6 +45,13 @@ func Check(abilities []Ability) error {
 	return nil
 }
 
+// Known leaves out abilities that a file names from before they were removed.
+func Known(abilities []Ability) []Ability {
+	return slices.DeleteFunc(slices.Clone(abilities), func(ability Ability) bool {
+		return !slices.Contains(all, ability)
+	})
+}
+
 // Exceptions are one key's own switches. They win over the host's general ones.
 type Exceptions map[Ability]bool
 
@@ -55,6 +63,15 @@ func (exceptions Exceptions) Check() error {
 		}
 	}
 	return nil
+}
+
+// Known leaves out abilities that a file names from before they were removed.
+func (exceptions Exceptions) Known() Exceptions {
+	known := maps.Clone(exceptions)
+	maps.DeleteFunc(known, func(ability Ability, _ bool) bool {
+		return !slices.Contains(all, ability)
+	})
+	return known
 }
 
 // Granted returns what the host lets a key use.

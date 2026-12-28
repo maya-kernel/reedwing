@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/maya-kernel/reedwing/internal/ability"
@@ -21,6 +22,23 @@ func TestAFileFromBeforeASettingExisted(t *testing.T) {
 	}
 	if got := store.Current(); got.MaxListeners != 3 || !got.HasWeeklyUpdates {
 		t.Errorf("read %+v", got)
+	}
+}
+
+func TestARemovedAbilityIsForgotten(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"abilitiesOff": ["teleport", "radio"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	store, err := Open(path, Settings{PublicAddress: "https://music.example.com", MaxListeners: 5, CacheMegabytes: 2048})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if off := store.Current().AbilitiesOff; !slices.Equal(off, []ability.Ability{ability.Radio}) {
+		t.Errorf("switched off: %v", off)
+	}
+	if _, err := store.Save(store.Current()); err != nil {
+		t.Errorf("can't save any more: %v", err)
 	}
 }
 

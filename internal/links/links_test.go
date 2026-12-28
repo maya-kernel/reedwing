@@ -2,6 +2,7 @@ package links
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/maya-kernel/reedwing/internal/ability"
 	"github.com/maya-kernel/reedwing/internal/song"
 )
 
@@ -127,6 +129,31 @@ func TestLinksSurviveARestartWithoutTheirKeys(t *testing.T) {
 	found, err := open(t, path, firstKey).Find(key)
 	if err != nil || found.KeyStart != key[:keyStartLength] || found.LastUsed != time.Now().UTC().Format(dayFormat) {
 		t.Fatalf("found %+v, %v", found, err)
+	}
+}
+
+func TestARemovedAbilityIsForgotten(t *testing.T) {
+	store, path := newStore(t)
+	link := store.All()[0]
+	if err := store.SetExceptions(link.ID, ability.Exceptions{ability.Radio: true}); err != nil {
+		t.Fatal(err)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	older := strings.Replace(string(content), `"radio": true`, `"radio": true, "teleport": false`, 1)
+	if err := os.WriteFile(path, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	store = open(t, path, firstKey)
+	exceptions := store.All()[0].Exceptions
+	if !maps.Equal(exceptions, ability.Exceptions{ability.Radio: true}) {
+		t.Errorf("exceptions: %v", exceptions)
+	}
+	if err := store.SetExceptions(link.ID, exceptions); err != nil {
+		t.Errorf("can't save any more: %v", err)
 	}
 }
 

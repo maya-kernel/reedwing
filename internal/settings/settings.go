@@ -48,6 +48,7 @@ func Open(path string, defaults Settings) (*Store, error) {
 	if err := jsonfile.Read(path, &store.saved); err != nil {
 		return nil, err
 	}
+	store.saved.AbilitiesOff = ability.Known(store.saved.AbilitiesOff)
 	return store, nil
 }
 

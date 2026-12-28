@@ -71,6 +71,10 @@ func Open(path, firstKey string) (*Store, error) {
 	if err := jsonfile.Read(path, &store.saved); err != nil {
 		return nil, err
 	}
+	for position := range store.saved.Links {
+		link := &store.saved.Links[position]
+		link.Exceptions = link.Exceptions.Known()
+	}
 
 	firstHash := hashKey(firstKey)
 	if store.saved.FirstKeyHash == firstHash {
